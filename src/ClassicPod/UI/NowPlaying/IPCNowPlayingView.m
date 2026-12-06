@@ -986,7 +986,10 @@
 }
 
 - (void)scrubberIdle:(NSTimer *)t {
-    if ([self commitScrubberIfDirty]) [self returnToSeekBar];
+    // Persist the new position but stay on the scrubber. The four-second
+    // inactivity timer owns the return to the progress page, matching the
+    // reference player instead of snapping back after one second.
+    [self commitScrubberIfDirty];
 }
 
 - (void)stopTimers {
