@@ -1,13 +1,13 @@
 #!/bin/bash
-# Build ClassicPod for iPhone OS 3.1.3. Defaults to a fat armv6 + armv7 app.
+# Build ClassicTouch for iPhone OS 3.1.3. Defaults to a fat armv6 + armv7 app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 SDK="${IPC_SDK:-work/sdk/iPhoneOS3.1.3.sdk}"
-SRC="src/ClassicPod"
+SRC="src/ClassicTouch"
 BUILD="build"
 OBJ="$BUILD/obj"
-APP="$BUILD/IPodClassic.app"
+APP="$BUILD/ClassicTouch.app"
 ARCHS="${IPC_ARCHS:-armv6 armv7}"
 
 if [ ! -d "$SDK/System/Library/Frameworks/UIKit.framework" ]; then
@@ -67,16 +67,16 @@ for ARCH in $ARCHS; do
     APP_OBJS+=("$o")
   done
   clang -target "$ARCH-apple-darwin9" -isysroot "$SDK" -miphoneos-version-min=3.1.3 \
-    -o "$BUILD/IPodClassic-$ARCH" "${APP_OBJS[@]}" \
+    -o "$BUILD/ClassicTouch-$ARCH" "${APP_OBJS[@]}" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
     -framework MediaPlayer -framework AudioToolbox -lSystem
 
   o="$ARCH_OBJ/IPCTweak.o"
   clang "${CFLAGS[@]}" -c "$SRC/App/IPCTweak.m" -o "$o"
   clang -target "$ARCH-apple-darwin9" -isysroot "$SDK" -miphoneos-version-min=3.1.3 \
-    -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/IPodClassicSB.dylib \
+    -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib \
     -Wl,-undefined,dynamic_lookup \
-    -o "$BUILD/IPodClassicSB-$ARCH.dylib" "${OBJS[@]}" "$o" \
+    -o "$BUILD/ClassicTouchSB-$ARCH.dylib" "${OBJS[@]}" "$o" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
     -framework MediaPlayer -framework AudioToolbox -lSystem
 done
@@ -84,11 +84,11 @@ done
 APP_SLICES=()
 DYLIB_SLICES=()
 for ARCH in $ARCHS; do
-  APP_SLICES+=("$BUILD/IPodClassic-$ARCH")
-  DYLIB_SLICES+=("$BUILD/IPodClassicSB-$ARCH.dylib")
+  APP_SLICES+=("$BUILD/ClassicTouch-$ARCH")
+  DYLIB_SLICES+=("$BUILD/ClassicTouchSB-$ARCH.dylib")
 done
-lipo -create "${APP_SLICES[@]}" -output "$APP/IPodClassic"
-lipo -create "${DYLIB_SLICES[@]}" -output "$BUILD/IPodClassicSB.dylib"
+lipo -create "${APP_SLICES[@]}" -output "$APP/ClassicTouch"
+lipo -create "${DYLIB_SLICES[@]}" -output "$BUILD/ClassicTouchSB.dylib"
 rm -f "${APP_SLICES[@]}" "${DYLIB_SLICES[@]}"
 
 cp "$SRC/App/Info.plist" "$APP/Info.plist"
@@ -99,13 +99,13 @@ cp -R Resources/. "$APP/Classic/"
 
 if command -v ldid >/dev/null 2>&1; then
   echo "== signing with ldid"
-  ldid -S"$SRC/App/IPodClassic.entitlements" "$APP/IPodClassic" || true
-  ldid -S "$BUILD/IPodClassicSB.dylib" || true
+  ldid -S"$SRC/App/ClassicTouch.entitlements" "$APP/ClassicTouch" || true
+  ldid -S "$BUILD/ClassicTouchSB.dylib" || true
 else
   echo "note: ldid not found; binaries are unsigned."
 fi
 
 echo "== done"
-file "$APP/IPodClassic" "$BUILD/IPodClassicSB.dylib"
-lipo -info "$APP/IPodClassic"
-otool -L "$APP/IPodClassic" | head -12
+file "$APP/ClassicTouch" "$BUILD/ClassicTouchSB.dylib"
+lipo -info "$APP/ClassicTouch"
+otool -L "$APP/ClassicTouch" | head -12

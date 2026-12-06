@@ -77,8 +77,8 @@ static UIColor *IPCThemeColorFromString(NSString *string) {
 - (NSArray *)themeRoots {
     return [NSArray arrayWithObjects:
             [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"Classic/Themes"],
-            @"/Library/IPodClassic/Classic/Themes",
-            @"/Applications/IPodClassic.app/Classic/Themes",
+            @"/Library/ClassicTouch/Classic/Themes",
+            @"/Applications/ClassicTouch.app/Classic/Themes",
             @"/System/Library/CoreServices/SpringBoard.app/Classic/Themes", nil];
 }
 

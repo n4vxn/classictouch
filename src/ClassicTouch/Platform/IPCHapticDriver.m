@@ -11,8 +11,8 @@ static const NSTimeInterval kIPCSpeakerBumpCooldown = 0.140;
 static SystemSoundID IPCLoadHapticSound(NSString *name, SystemSoundID fallback) {
     NSArray *roots = [NSArray arrayWithObjects:
                       [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"Classic"],
-                      @"/Library/IPodClassic/Classic",
-                      @"/Applications/IPodClassic.app/Classic",
+                      @"/Library/ClassicTouch/Classic",
+                      @"/Applications/ClassicTouch.app/Classic",
                       @"/System/Library/CoreServices/SpringBoard.app/Classic", nil];
     NSArray *directories = [NSArray arrayWithObjects:@"Sounds", @"sounds", nil];
     NSFileManager *fileManager = [NSFileManager defaultManager];

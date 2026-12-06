@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>English</string>
     <key>CFBundleDisplayName</key>
-    <string>ClassicPod</string>
+    <string>ClassicTouch</string>
     <key>CFBundleExecutable</key>
-    <string>IPodClassic</string>
+    <string>ClassicTouch</string>
     <key>CFBundleIdentifier</key>
-    <string>com.ipodclassic.touch</string>
+    <string>com.n4vxn.classictouch</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>ClassicPod</string>
+    <string>ClassicTouch</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

@@ -1,41 +1,47 @@
-# ClassicPod
+# ClassicTouch
 
-A native Objective-C iPod Classic-style interface for jailbroken iPod touch devices.
-The project targets iPhone OS 3.1.3 as its baseline and builds a fat armv6 +
-armv7 application for 1G through 5G hardware.
+Native Objective-C iPod Classic UI for jailbroken iPod touch devices. Ships as both a standalone app (`/Applications/ClassicTouch.app`) and a MobileSubstrate SpringBoard overlay (`ClassicTouchSB.dylib`).
 
-## Layout
+## Compatibility
 
+- Tested on **iPod touch 1G (`iPod1,1`)** running **iPhone OS 3.1.3**.
+- Untested on other models, though it might work on other 32-bit iPod touch devices: builds a fat `armv6` + `armv7` Mach-O targeting `-miphoneos-version-min=3.1.3`, maps `iPod1,1`–`iPod5,1` in `IPCDeviceProfile` (with manual `@2x` asset loading), and uses pre-iOS 7 SpringBoard hooks (`SBAwayController`, `SBStatusBarController`, `SBIconList*`).
+- Requires a jailbroken device with `mobilesubstrate` (`firmware >= 3.0`, `CADisplayLink` requires 3.1+).
+
+## Install
+
+Package output is `build/com.n4vxn.classictouch_1.0_iphoneos-arm.deb` (built with `make deb`). Ensure MobileSubstrate is already installed on the device.
+
+**SSH + dpkg:**
+
+```sh
+scp build/com.n4vxn.classictouch_1.0_iphoneos-arm.deb root@<device-ip>:/tmp/
+ssh root@<device-ip> "dpkg -i /tmp/com.n4vxn.classictouch_1.0_iphoneos-arm.deb && killall SpringBoard"
 ```
-src/ClassicPod/
-  App/        application entry point and navigation coordinator
-  Platform/   device profiles and haptic/audio drivers
-  Theme/      theme asset loading and typography/colors
-  Media/      media library, playback engine and queue
-  Support/    shared settings, feedback and helpers
-  UI/         Wheel, StatusBar, SplitMenu, CoverFlow, NowPlaying
-Resources/    themes, sounds and @2x assets
-assets/svg/   source artwork for the asset pipeline
-scripts/      build, packaging and asset generation
-```
+
+**On-device / USB alternatives:**
+
+- Copy the `.deb` to the device and install via **iFile** -> Installer, then respring.
+- Drop the `.deb` into `/var/root/Media/Cydia/AutoInstall/` over AFC/SSH and reboot.
+
+Installed paths:
+
+- `/Applications/ClassicTouch.app`
+- `/Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib` and `ClassicTouchSB.plist`
+- `/Library/ClassicTouch/Classic/`
+- `/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist`
+
+On respring, the overlay takes over SpringBoard when `Enabled` is `true` in `com.n4vxn.classictouch.plist`. Use **Settings -> Exit to SpringBoard** inside the UI to tear down the overlay, or set `Enabled` to `false` and respring.
 
 ## Build
 
-The iOS 3.1.3 SDK is required. By default the build script looks in
-`work/sdk/iPhoneOS3.1.3.sdk`; override it with `IPC_SDK`.
+Requires the iPhone OS 3.1.3 SDK at `work/sdk/iPhoneOS3.1.3.sdk` (override with `IPC_SDK`), `clang`, and `ldid` (if signing).
 
 ```sh
-make app                 # fat armv6 + armv7 app and dylib
-make assets              # regenerate theme PNGs from assets/svg
-make deb                 # package the built app
+make app                # compile fat armv6 + armv7 app and dylib
+make assets             # render theme PNGs from assets/svg (rsvg-convert or sips)
+make deb                # build build/com.n4vxn.classictouch_1.0_iphoneos-arm.deb
+./scripts/verify_v1.sh  # check archs, linked frameworks, signatures, bundle files
 ```
 
-`IPC_ARCHS` can restrict the build, for example `IPC_ARCHS=armv6 make app`.
-
-## Device support
-
-`IPCDeviceProfile` maps `iPod1,1` through `iPod5,1` to screen scale, viewport,
-deck geometry and Cover Flow cache limits. Theme images resolve `@2x` variants
-manually because iOS 3.1.3 does not do so automatically. The 1G-4G 320x480
-composition is the tested baseline; 5G already receives the taller viewport and
-Retina assets, while a taller menu canvas remains a future layout addition.
+Restrict architectures with `IPC_ARCHS`, e.g. `IPC_ARCHS=armv6 make app`.

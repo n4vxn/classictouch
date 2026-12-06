@@ -84,8 +84,8 @@ static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
 
 - (NSDictionary *)preferences {
     NSArray *paths = [NSArray arrayWithObjects:
-                      @"/var/mobile/Library/Preferences/com.ipodclassic.touch.plist",
-                      @"/Library/Preferences/com.ipodclassic.touch.plist", nil];
+                      @"/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist",
+                      @"/Library/Preferences/com.n4vxn.classictouch.plist", nil];
     NSUInteger i;
     for (i = 0; i < [paths count]; i++) {
         NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:[paths objectAtIndex:i]];

@@ -566,7 +566,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 - (IPCMenuScreen *)buildAboutScreen {
     IPCMenuScreen *s = [IPCMenuScreen screen:@"About"];
     s.fullWidth = YES;
-    [s add:[IPCMenuRow row:@"ClassicPod" subtitle:@"iPod Classic UI v1" action:IPCMenuActionNone chevron:NO]];
+    [s add:[IPCMenuRow row:@"ClassicTouch" subtitle:@"iPod Classic UI v1" action:IPCMenuActionNone chevron:NO]];
     [s add:[IPCMenuRow row:@"Target" subtitle:@"iPhone OS 3.1.3 / armv6" action:IPCMenuActionNone chevron:NO]];
     [s add:[IPCMenuRow row:@"Audio" subtitle:[_audio engineName] action:IPCMenuActionNone chevron:NO]];
     [s add:[IPCMenuRow row:@"Songs" subtitle:[NSString stringWithFormat:@"%d", (int)[[_audio songs] count]] action:IPCMenuActionNone chevron:NO]];

@@ -826,7 +826,7 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
             CGContextSetLineWidth(ctx, 2);
             CGContextStrokeEllipseInRect(ctx, CGRectMake(cx - 26, cy - 26, 52, 52));
         }
-        [self text:@"ClassicPod" rect:CGRectMake(IPC_MENU_W + 8, pane.origin.y + 18,
+        [self text:@"ClassicTouch" rect:CGRectMake(IPC_MENU_W + 8, pane.origin.y + 18,
                                                IPC_PANE_W - 16, 16)
               font:[IPCClassicTheme nowTitleFont] color:[UIColor whiteColor]
          alignment:UITextAlignmentCenter mode:UILineBreakModeClip];
