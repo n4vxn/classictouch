@@ -19,7 +19,15 @@
 #define IPC_NP_BAR_W      300.0f
 #define IPC_NP_BAR_H      35.0f
 #define IPC_NP_PAGE_W     300.0f
-#define IPC_NP_PAGE_COUNT 5
+#define IPC_NP_SLOT_COUNT 6
+
+#define IPC_NP_LABEL_W    40.0f
+#define IPC_NP_TRACK_X    42.0f
+#define IPC_NP_TRACK_W    206.0f
+#define IPC_NP_TRACK_H    20.0f
+#define IPC_NP_TRACK_Y    2.0f
+#define IPC_NP_REM_X      248.0f
+#define IPC_NP_REM_W      52.0f
 
 @implementation IPCNowPlayingView
 
@@ -79,34 +87,50 @@
         for (i = 0; i < 5; i++) {
             UILabel *star = [[UILabel alloc] initWithFrame:CGRectZero];
             star.text = @"★";
-            star.font = [UIFont boldSystemFontOfSize:14];
-            star.textColor = [IPCClassicTheme accent];
+            star.font = [UIFont boldSystemFontOfSize:20];
+            star.textColor = [IPCClassicTheme rgb:205 g:205 b:205];
+            star.textAlignment = UITextAlignmentCenter;
             star.backgroundColor = [UIColor clearColor];
-            star.hidden = YES;
-            [self addSubview:star];
+            star.hidden = NO;
             [_stars addObject:star];
             [star release];
         }
 
-        // Bottom pager.
+        // The pager is a single fixed-size strip. Pages live at canonical
+        // slots; a transition temporarily moves the destination next to the
+        // current page and slides exactly one page width. That keeps every
+        // change smooth and makes the return-to-progress move a single page.
         _pager = [[UIView alloc] initWithFrame:CGRectZero];
         _pager.clipsToBounds = YES;
         _pager.backgroundColor = [UIColor clearColor];
         [self addSubview:_pager];
 
         _pagesContainer = [[UIView alloc] initWithFrame:
-            CGRectMake(0, 0, IPC_NP_PAGE_W * IPC_NP_PAGE_COUNT, IPC_NP_BAR_H)];
+            CGRectMake(0, 0, IPC_NP_PAGE_W * IPC_NP_SLOT_COUNT, IPC_NP_BAR_H)];
         _pagesContainer.backgroundColor = [UIColor clearColor];
         [_pager addSubview:_pagesContainer];
 
         [self buildSeekPage];
         [self buildScrubberPage];
+        [self buildVolumePage];
         [self buildRatingPage];
         [self buildShufflePage];
-        [self buildVolumePage];
+
+        [self canonicalizePageViews];
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        _pagesContainer.transform = CGAffineTransformIdentity;
+        [CATransaction commit];
 
         _page = IPCNowPageSeek;
+        _transitionDest = -1;
+        _transitioning = NO;
         _audio = [IPCAudioController shared];
+        [self updateProgressLayers];
+        [self updateScrubberUI];
+        [self updateVolumeUI];
+        [self updateRatingUI];
+        [self updateShuffleUIAnimated:NO];
     }
     return self;
 }
@@ -135,14 +159,23 @@
     [_repeatIcon release];
     [_pager release];
     [_pagesContainer release];
+    [_seekPage release];
+    [_scrubberPage release];
+    [_volumePage release];
+    [_ratingPage release];
+    [_shufflePage release];
     [_seekTrack release];
     [_seekFill release];
     [_seekRefl release];
+    [_scrubElapsedLabel release];
+    [_scrubRemainingLabel release];
+    [_scrubTrack release];
     [_scrubThumb release];
     [_scrubRefl release];
     [_volFill release];
     [_volRefl release];
     [_stars release];
+    [_shuffleBG release];
     [_shufflePill release];
     [_shuffleOff release];
     [_shuffleSongs release];
@@ -169,47 +202,21 @@
     _albumLabel.frame = CGRectMake(IPC_NP_META_X, 78, IPC_NP_META_W, 18);
     NSInteger i;
     for (i = 0; i < 5; i++)
-        [[_stars objectAtIndex:i] setFrame:CGRectMake(IPC_NP_META_X + i * 16, 101, 14, 14)];
+        [[_stars objectAtIndex:i] setFrame:CGRectMake(IPC_NP_META_X + i * 16, 101, 16, 16)];
     _queueLabel.frame = CGRectMake(IPC_NP_META_X, 128, IPC_NP_META_W, 16);
 
     _pager.frame = CGRectMake(IPC_NP_BAR_X, IPC_NP_BAR_Y, IPC_NP_BAR_W, IPC_NP_BAR_H);
-    _pagesContainer.frame = CGRectMake(0, 0,
-        IPC_NP_PAGE_W * IPC_NP_PAGE_COUNT, IPC_NP_BAR_H);
-    [self layoutPages];
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _pagesContainer.transform = CGAffineTransformMakeTranslation(-_page * IPC_NP_PAGE_W, 0);
-    [CATransaction commit];
-}
 
-- (void)layoutPages {
-    // Page 0 - seek
-    _elapsedLabel.frame = CGRectMake(0, 2, 38, 20);
-    _remainingLabel.frame = CGRectMake(250, 2, 50, 20);
-    _seekTrack.frame = CGRectMake(42, 2, 206, 20);
-    _seekFill.frame = CGRectMake(0, 0, 0, 20);
-    _seekRefl.frame = CGRectMake(42, 22, 0, 11);
+    [self layoutPageContents];
 
-    // Page 1 - scrubber
-    _scrubThumb.position = CGPointMake(10, 12);
-    _scrubRefl.position = CGPointMake(10, 26);
-
-    // Page 2 - stars
-    NSInteger i;
-    for (i = 0; i < 5; i++) {
-        UILabel *star = [_stars objectAtIndex:i];
-        star.frame = CGRectMake(90 + i * 24, 4, 24, 24);
+    if (!_transitioning) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        [self canonicalizePageViews];
+        _pagesContainer.transform =
+            CGAffineTransformMakeTranslation(-_page * IPC_NP_PAGE_W, 0);
+        [CATransaction commit];
     }
-
-    // Page 3 - shuffle
-    _shufflePill.frame = CGRectMake(86, 5, 54, 24);
-    _shuffleOff.frame = CGRectMake(86, 5, 54, 24);
-    _shuffleSongs.frame = CGRectMake(140, 5, 54, 24);
-    _shuffleAlbums.frame = CGRectMake(194, 5, 54, 24);
-
-    // Page 4 - volume
-    _volFill.frame = CGRectMake(0, 0, 0, 20);
-    _volRefl.frame = CGRectMake(22, 22, 0, 11);
 
     [self updateProgressLayers];
     [self updateScrubberUI];
@@ -218,31 +225,103 @@
     [self updateShuffleUIAnimated:NO];
 }
 
+#pragma mark - Pager geometry
+
+- (UIView *)viewForPage:(NSInteger)page {
+    switch (page) {
+        case IPCNowPageSeek:     return _seekPage;
+        case IPCNowPageScrubber: return _scrubberPage;
+        case IPCNowPageVolume:   return _volumePage;
+        case IPCNowPageRating:   return _ratingPage;
+        case IPCNowPageShuffle:  return _shufflePage;
+    }
+    return nil;
+}
+
+- (void)canonicalizePageViews {
+    NSInteger i;
+    for (i = IPCNowPageSeek; i <= IPCNowPageShuffle; i++) {
+        UIView *v = [self viewForPage:i];
+        v.frame = CGRectMake(i * IPC_NP_PAGE_W, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H);
+    }
+}
+
+- (void)layoutPageContents {
+    _elapsedLabel.frame = CGRectMake(0, IPC_NP_TRACK_Y, IPC_NP_LABEL_W, IPC_NP_TRACK_H);
+    _remainingLabel.frame = CGRectMake(IPC_NP_REM_X, IPC_NP_TRACK_Y, IPC_NP_REM_W, IPC_NP_TRACK_H);
+    _seekTrack.frame = CGRectMake(IPC_NP_TRACK_X, IPC_NP_TRACK_Y, IPC_NP_TRACK_W, IPC_NP_TRACK_H);
+
+    _scrubElapsedLabel.frame = CGRectMake(0, IPC_NP_TRACK_Y, IPC_NP_LABEL_W, IPC_NP_TRACK_H);
+    _scrubRemainingLabel.frame = CGRectMake(IPC_NP_REM_X, IPC_NP_TRACK_Y, IPC_NP_REM_W, IPC_NP_TRACK_H);
+    _scrubTrack.frame = CGRectMake(IPC_NP_TRACK_X, IPC_NP_TRACK_Y, IPC_NP_TRACK_W, IPC_NP_TRACK_H);
+
+    NSInteger i;
+    for (i = 0; i < 5; i++) {
+        UILabel *star = [_stars objectAtIndex:i];
+        star.frame = CGRectMake(90 + i * 24, 3, 24, 24);
+    }
+
+    _shuffleBG.frame = CGRectMake(86, 5, 162, 24);
+    _shufflePill.frame = CGRectMake(86, 5, 54, 24);
+    _shuffleOff.frame = CGRectMake(86, 5, 54, 24);
+    _shuffleSongs.frame = CGRectMake(140, 5, 54, 24);
+    _shuffleAlbums.frame = CGRectMake(194, 5, 54, 24);
+}
+
 #pragma mark - Pages
 
-- (void)buildSeekPage {
-    UIView *page = [[UIView alloc] initWithFrame:CGRectMake(0, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
-    page.backgroundColor = [UIColor clearColor];
+- (void)addTrackGradientTo:(UIView *)track {
+    CAGradientLayer *g = [[CAGradientLayer alloc] init];
+    g.frame = track.bounds;
+    g.colors = [NSArray arrayWithObjects:
+        (id)[IPCClassicTheme rgb:255 g:255 b:255].CGColor,
+        (id)[IPCClassicTheme rgb:227 g:227 b:227].CGColor,
+        (id)[IPCClassicTheme rgb:237 g:237 b:237].CGColor, nil];
+    g.locations = [NSArray arrayWithObjects:
+        [NSNumber numberWithFloat:0.0f],
+        [NSNumber numberWithFloat:0.6f],
+        [NSNumber numberWithFloat:1.0f], nil];
+    g.startPoint = CGPointMake(0.5, 0);
+    g.endPoint = CGPointMake(0.5, 1);
+    [track.layer insertSublayer:g atIndex:0];
+    [g release];
+}
 
-    _elapsedLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _elapsedLabel.font = [UIFont boldSystemFontOfSize:12];
-    _elapsedLabel.textColor = [IPCClassicTheme textDark];
+- (UIView *)newTrackView {
+    UIView *track = [[[UIView alloc] initWithFrame:
+        CGRectMake(IPC_NP_TRACK_X, IPC_NP_TRACK_Y, IPC_NP_TRACK_W, IPC_NP_TRACK_H)] autorelease];
+    track.backgroundColor = [IPCClassicTheme rgb:240 g:240 b:240];
+    track.layer.borderWidth = 1.0f;
+    track.layer.borderColor = [IPCClassicTheme rgb:184 g:184 b:184].CGColor;
+    [self addTrackGradientTo:track];
+    return track;
+}
+
+- (UILabel *)newTimeLabel {
+    UILabel *l = [[[UILabel alloc] initWithFrame:CGRectZero] autorelease];
+    l.font = [UIFont boldSystemFontOfSize:12];
+    l.textColor = [IPCClassicTheme textDark];
+    l.backgroundColor = [UIColor clearColor];
+    return l;
+}
+
+- (void)buildSeekPage {
+    _seekPage = [[UIView alloc] initWithFrame:
+        CGRectMake(IPC_NP_PAGE_W * IPCNowPageSeek, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
+    _seekPage.backgroundColor = [UIColor whiteColor];
+
+    _elapsedLabel = [[self newTimeLabel] retain];
     _elapsedLabel.textAlignment = UITextAlignmentLeft;
     _elapsedLabel.text = @"0:00";
-    [page addSubview:_elapsedLabel];
+    [_seekPage addSubview:_elapsedLabel];
 
-    _remainingLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _remainingLabel.font = [UIFont boldSystemFontOfSize:12];
-    _remainingLabel.textColor = [IPCClassicTheme textDark];
+    _remainingLabel = [[self newTimeLabel] retain];
     _remainingLabel.textAlignment = UITextAlignmentRight;
     _remainingLabel.text = @"- 0:00";
-    [page addSubview:_remainingLabel];
+    [_seekPage addSubview:_remainingLabel];
 
-    _seekTrack = [[UIView alloc] initWithFrame:CGRectZero];
-    _seekTrack.backgroundColor = [IPCClassicTheme rgb:231 g:231 b:231];
-    _seekTrack.layer.borderWidth = 1.0f;
-    _seekTrack.layer.borderColor = [IPCClassicTheme rgb:189 g:189 b:189].CGColor;
-    [page addSubview:_seekTrack];
+    _seekTrack = [[self newTrackView] retain];
+    [_seekPage addSubview:_seekTrack];
 
     _seekFill = [[CAGradientLayer alloc] init];
     _seekFill.colors = [NSArray arrayWithObjects:
@@ -258,121 +337,72 @@
         (id)[UIColor colorWithRed:50/255.0f green:163/255.0f blue:255/255.0f alpha:0.0f].CGColor, nil];
     _seekRefl.startPoint = CGPointMake(0.5, 0);
     _seekRefl.endPoint = CGPointMake(0.5, 1);
-    [page.layer addSublayer:_seekRefl];
+    [_seekPage.layer addSublayer:_seekRefl];
 
-    [_pagesContainer addSubview:page];
-    [page release];
+    [_pagesContainer addSubview:_seekPage];
 }
 
 - (void)buildScrubberPage {
-    UIView *page = [[UIView alloc] initWithFrame:CGRectMake(IPC_NP_PAGE_W, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
-    page.backgroundColor = [UIColor clearColor];
-    UIView *track = [[UIView alloc] initWithFrame:CGRectMake(10, 2, 280, 20)];
-    track.backgroundColor = [IPCClassicTheme rgb:231 g:231 b:231];
-    track.layer.borderWidth = 1.0f;
-    track.layer.borderColor = [IPCClassicTheme rgb:189 g:189 b:189].CGColor;
-    [page addSubview:track];
+    _scrubberPage = [[UIView alloc] initWithFrame:
+        CGRectMake(IPC_NP_PAGE_W * IPCNowPageScrubber, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
+    _scrubberPage.backgroundColor = [UIColor whiteColor];
+
+    _scrubElapsedLabel = [[self newTimeLabel] retain];
+    _scrubElapsedLabel.textAlignment = UITextAlignmentLeft;
+    _scrubElapsedLabel.text = @"0:00";
+    [_scrubberPage addSubview:_scrubElapsedLabel];
+
+    _scrubRemainingLabel = [[self newTimeLabel] retain];
+    _scrubRemainingLabel.textAlignment = UITextAlignmentRight;
+    _scrubRemainingLabel.text = @"- 0:00";
+    [_scrubberPage addSubview:_scrubRemainingLabel];
+
+    _scrubTrack = [[self newTrackView] retain];
+    [_scrubberPage addSubview:_scrubTrack];
 
     _scrubThumb = [[CALayer alloc] init];
-    _scrubThumb.bounds = CGRectMake(0, 0, 14, 14);
+    _scrubThumb.bounds = CGRectMake(0, 0, 13, 13);
     _scrubThumb.backgroundColor = [IPCClassicTheme rgb:50 g:163 b:255].CGColor;
     _scrubThumb.transform = CATransform3DMakeRotation(M_PI_4, 0, 0, 1);
-    [page.layer addSublayer:_scrubThumb];
+    [_scrubberPage.layer addSublayer:_scrubThumb];
 
     _scrubRefl = [[CALayer alloc] init];
-    _scrubRefl.bounds = CGRectMake(0, 0, 14, 14);
+    _scrubRefl.bounds = CGRectMake(0, 0, 13, 13);
     _scrubRefl.backgroundColor = [IPCClassicTheme rgb:50 g:163 b:255].CGColor;
     _scrubRefl.opacity = 0.22f;
     _scrubRefl.transform = CATransform3DMakeRotation(M_PI_4, 0, 0, 1);
-    [page.layer addSublayer:_scrubRefl];
+    [_scrubberPage.layer addSublayer:_scrubRefl];
 
-    [_pagesContainer addSubview:page];
-    [page release];
-}
-
-- (void)buildRatingPage {
-    UIView *page = [[UIView alloc] initWithFrame:CGRectMake(IPC_NP_PAGE_W * 2, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
-    page.backgroundColor = [UIColor clearColor];
-    NSInteger i;
-    for (i = 0; i < 5; i++) {
-        UILabel *star = [_stars objectAtIndex:i];
-        [star removeFromSuperview];
-        [page addSubview:star];
-    }
-    [_pagesContainer addSubview:page];
-    [page release];
-}
-
-- (void)buildShufflePage {
-    UIView *page = [[UIView alloc] initWithFrame:CGRectMake(IPC_NP_PAGE_W * 3, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
-    page.backgroundColor = [UIColor clearColor];
-
-    UILabel *icon = [[UILabel alloc] initWithFrame:CGRectMake(52, 5, 22, 24)];
-    icon.text = @"⇄";
-    icon.font = [UIFont boldSystemFontOfSize:20];
-    icon.textColor = [IPCClassicTheme textDark];
-    [page addSubview:icon];
-    [icon release];
-
-    UIView *pill = [[UIView alloc] initWithFrame:CGRectZero];
-    pill.backgroundColor = [IPCClassicTheme rgb:230 g:230 b:230];
-    pill.layer.cornerRadius = 5.0f;
-    [page addSubview:pill];
-
-    _shufflePill = [[UIView alloc] initWithFrame:CGRectZero];
-    _shufflePill.backgroundColor = [UIColor whiteColor];
-    _shufflePill.layer.cornerRadius = 4.0f;
-    _shufflePill.layer.borderWidth = 0.5f;
-    _shufflePill.layer.borderColor = [IPCClassicTheme rgb:180 g:180 b:180].CGColor;
-    [page addSubview:_shufflePill];
-
-    _shuffleOff = [self newSegmentLabel:@"Off"];
-    _shuffleSongs = [self newSegmentLabel:@"Songs"];
-    _shuffleAlbums = [self newSegmentLabel:@"Albums"];
-    [page addSubview:_shuffleOff];
-    [page addSubview:_shuffleSongs];
-    [page addSubview:_shuffleAlbums];
-
-    [_pagesContainer addSubview:page];
-    [page release];
-}
-
-- (UILabel *)newSegmentLabel:(NSString *)text {
-    UILabel *l = [[[UILabel alloc] initWithFrame:CGRectZero] autorelease];
-    l.text = text;
-    l.font = [UIFont boldSystemFontOfSize:12];
-    l.textColor = [IPCClassicTheme textDark];
-    l.textAlignment = UITextAlignmentCenter;
-    l.backgroundColor = [UIColor clearColor];
-    return l;
+    [_pagesContainer addSubview:_scrubberPage];
 }
 
 - (void)buildVolumePage {
-    UIView *page = [[UIView alloc] initWithFrame:CGRectMake(IPC_NP_PAGE_W * 4, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
-    page.backgroundColor = [UIColor clearColor];
+    _volumePage = [[UIView alloc] initWithFrame:
+        CGRectMake(IPC_NP_PAGE_W * IPCNowPageVolume, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
+    _volumePage.backgroundColor = [UIColor whiteColor];
 
-    UILabel *minus = [[UILabel alloc] initWithFrame:CGRectMake(0, 2, 18, 20)];
+    UILabel *minus = [[UILabel alloc] initWithFrame:CGRectMake(0, IPC_NP_TRACK_Y, 20, IPC_NP_TRACK_H)];
     minus.text = @"−";
     minus.font = [UIFont boldSystemFontOfSize:18];
     minus.textColor = [IPCClassicTheme textDark];
-    [page addSubview:minus];
+    minus.textAlignment = UITextAlignmentLeft;
+    [_volumePage addSubview:minus];
     [minus release];
 
-    UILabel *plus = [[UILabel alloc] initWithFrame:CGRectMake(282, 2, 18, 20)];
+    UILabel *plus = [[UILabel alloc] initWithFrame:CGRectMake(280, IPC_NP_TRACK_Y, 20, IPC_NP_TRACK_H)];
     plus.text = @"+";
     plus.font = [UIFont boldSystemFontOfSize:18];
     plus.textColor = [IPCClassicTheme textDark];
     plus.textAlignment = UITextAlignmentRight;
-    [page addSubview:plus];
+    [_volumePage addSubview:plus];
     [plus release];
 
-    UIView *track = [[UIView alloc] initWithFrame:CGRectMake(22, 2, 256, 20)];
-    track.backgroundColor = [IPCClassicTheme rgb:231 g:231 b:231];
+    UIView *track = [[[UIView alloc] initWithFrame:CGRectMake(22, IPC_NP_TRACK_Y, 256, IPC_NP_TRACK_H)] autorelease];
+    track.backgroundColor = [IPCClassicTheme rgb:240 g:240 b:240];
     track.layer.borderWidth = 1.0f;
-    track.layer.borderColor = [IPCClassicTheme rgb:189 g:189 b:189].CGColor;
-    [page addSubview:track];
-    [_pagesContainer addSubview:page];
-    [page release];
+    track.layer.borderColor = [IPCClassicTheme rgb:184 g:184 b:184].CGColor;
+    [self addTrackGradientTo:track];
+    [_volumePage addSubview:track];
 
     _volFill = [[CAGradientLayer alloc] init];
     _volFill.colors = [NSArray arrayWithObjects:
@@ -388,7 +418,68 @@
         (id)[UIColor colorWithRed:50/255.0f green:163/255.0f blue:255/255.0f alpha:0.0f].CGColor, nil];
     _volRefl.startPoint = CGPointMake(0.5, 0);
     _volRefl.endPoint = CGPointMake(0.5, 1);
-    [page.layer addSublayer:_volRefl];
+    [_volumePage.layer addSublayer:_volRefl];
+
+    [_pagesContainer addSubview:_volumePage];
+}
+
+- (void)buildRatingPage {
+    _ratingPage = [[UIView alloc] initWithFrame:
+        CGRectMake(IPC_NP_PAGE_W * IPCNowPageRating, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
+    _ratingPage.backgroundColor = [UIColor whiteColor];
+    NSInteger i;
+    for (i = 0; i < 5; i++) {
+        UILabel *star = [_stars objectAtIndex:i];
+        [star removeFromSuperview];
+        [_ratingPage addSubview:star];
+    }
+    [_pagesContainer addSubview:_ratingPage];
+}
+
+- (void)buildShufflePage {
+    _shufflePage = [[UIView alloc] initWithFrame:
+        CGRectMake(IPC_NP_PAGE_W * IPCNowPageShuffle, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H)];
+    _shufflePage.backgroundColor = [UIColor whiteColor];
+
+    UILabel *icon = [[UILabel alloc] initWithFrame:CGRectMake(52, 5, 22, 24)];
+    icon.text = @"⇄";
+    icon.font = [UIFont boldSystemFontOfSize:20];
+    icon.textColor = [IPCClassicTheme textDark];
+    icon.textAlignment = UITextAlignmentCenter;
+    icon.backgroundColor = [UIColor clearColor];
+    [_shufflePage addSubview:icon];
+    [icon release];
+
+    _shuffleBG = [[UIView alloc] initWithFrame:CGRectMake(86, 5, 162, 24)];
+    _shuffleBG.backgroundColor = [IPCClassicTheme rgb:230 g:230 b:230];
+    _shuffleBG.layer.cornerRadius = 5.0f;
+    [_shufflePage addSubview:_shuffleBG];
+
+    _shufflePill = [[UIView alloc] initWithFrame:CGRectMake(86, 5, 54, 24)];
+    _shufflePill.backgroundColor = [UIColor whiteColor];
+    _shufflePill.layer.cornerRadius = 4.0f;
+    _shufflePill.layer.borderWidth = 0.5f;
+    _shufflePill.layer.borderColor = [IPCClassicTheme rgb:180 g:180 b:180].CGColor;
+    [_shufflePage addSubview:_shufflePill];
+
+    _shuffleOff = [[self newSegmentLabel:@"Off"] retain];
+    _shuffleSongs = [[self newSegmentLabel:@"Songs"] retain];
+    _shuffleAlbums = [[self newSegmentLabel:@"Albums"] retain];
+    [_shufflePage addSubview:_shuffleOff];
+    [_shufflePage addSubview:_shuffleSongs];
+    [_shufflePage addSubview:_shuffleAlbums];
+
+    [_pagesContainer addSubview:_shufflePage];
+}
+
+- (UILabel *)newSegmentLabel:(NSString *)text {
+    UILabel *l = [[[UILabel alloc] initWithFrame:CGRectZero] autorelease];
+    l.text = text;
+    l.font = [UIFont boldSystemFontOfSize:12];
+    l.textColor = [IPCClassicTheme textDark];
+    l.textAlignment = UITextAlignmentCenter;
+    l.backgroundColor = [UIColor clearColor];
+    return l;
 }
 
 #pragma mark - Data
@@ -397,6 +488,19 @@
     if (_item == item) return;
     [_item release];
     _item = [item retain];
+
+    if (!item) {
+        _artLayer.contents = nil;
+        [_titleLabel.layer removeAllAnimations];
+        _titleLabel.text = @"Not Playing";
+        _titleLabel.frame = CGRectMake(0, 0, IPC_NP_META_W, 22);
+        _artistLabel.text = @"";
+        _albumLabel.text = @"";
+        _queueLabel.text = @"";
+        _rating = 0;
+        [self updateRatingUI];
+        return;
+    }
 
     UIImage *art = [item artworkWithSize:CGSizeMake(300, 300)];
     if (!art) art = [[IPCThemeManager current] imageNamed:@"default_album_cover"];
@@ -418,7 +522,6 @@
     _artLayer.contents = (id)_compositedArt.CGImage;
 
     _rating = 0;
-    [self updateRatingUI];
     _titleLabel.text = [item displayTitle];
     _artistLabel.text = [item displayArtist];
     _albumLabel.text = [item album] ? [item album] : @"";
@@ -440,23 +543,41 @@
         _queueLabel.text = @"";
 }
 
+- (void)prepareForDisplay {
+    [self transitionDidFinish];
+    [self goToPage:IPCNowPageSeek animated:NO];
+    [self updateProgressLayers];
+    [self updateScrubberUI];
+    [self updateVolumeUI];
+    [self updateRatingUI];
+    [self updateShuffleUIAnimated:NO];
+    [self updateStateIcons];
+    [self setNeedsLayout];
+}
+
 - (void)updateTime:(NSTimeInterval)currentTime duration:(NSTimeInterval)duration {
     _duration = duration;
     if (!(_page == IPCNowPageScrubber && _scrubDirty))
         _currentTime = currentTime;
     [self updateProgressLayers];
+    [self updateScrubberUI];
     [self updateStateIcons];
 }
 
 - (void)updateProgressLayers {
     CGFloat frac = _duration > 0.1 ? (CGFloat)(_currentTime / _duration) : 0;
     frac = IPCClamp(frac, 0, 1);
-    CGFloat w = 206.0f * frac;
-    _seekFill.frame = CGRectMake(0, 0, w, 20);
-    _seekRefl.frame = CGRectMake(42, 22, w, 11);
+    CGFloat w = floorf(IPC_NP_TRACK_W * frac);
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _seekFill.frame = CGRectMake(0, 0, w, IPC_NP_TRACK_H);
+    _seekRefl.frame = CGRectMake(IPC_NP_TRACK_X, 22, w, 11);
+    [CATransaction commit];
 
     NSInteger cur = (NSInteger)_currentTime;
     NSInteger dur = (NSInteger)_duration;
+    if (dur < cur) dur = cur;
     _elapsedLabel.text = [NSString stringWithFormat:@"%d:%02d",
         (int)(cur / 60), (int)(cur % 60)];
     _remainingLabel.text = [NSString stringWithFormat:@"- %d:%02d",
@@ -466,20 +587,30 @@
 - (void)updateScrubberUI {
     CGFloat frac = _duration > 0.1 ? (CGFloat)(_scrubSeconds / _duration) : 0;
     frac = IPCClamp(frac, 0, 1);
-    CGFloat x = 10 + 280 * frac;
+    CGFloat x = floorf(IPC_NP_TRACK_X + IPC_NP_TRACK_W * frac) + 0.5f;
+
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _scrubThumb.position = CGPointMake(x, 12);
-    _scrubRefl.position = CGPointMake(x, 26);
+    _scrubRefl.position = CGPointMake(x, 28);
     [CATransaction commit];
+
+    NSInteger cur = _scrubDirty ? _scrubSeconds : (NSInteger)_currentTime;
+    NSInteger dur = (NSInteger)_duration;
+    if (dur < cur) dur = cur;
+    _scrubElapsedLabel.text = [NSString stringWithFormat:@"%d:%02d",
+        (int)(cur / 60), (int)(cur % 60)];
+    _scrubRemainingLabel.text = [NSString stringWithFormat:@"- %d:%02d",
+        (int)((dur - cur) / 60), (int)((dur - cur) % 60)];
 }
 
 - (void)updateVolumeUI {
     float v = [_audio volume];
-    CGFloat w = 256.0f * IPCClamp(v, 0, 1);
+    CGFloat w = floorf(256.0f * IPCClamp(v, 0, 1));
+
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _volFill.frame = CGRectMake(0, 0, w, 20);
+    _volFill.frame = CGRectMake(0, 0, w, IPC_NP_TRACK_H);
     _volRefl.frame = CGRectMake(22, 22, w, 11);
     [CATransaction commit];
 }
@@ -488,14 +619,13 @@
     NSInteger i;
     for (i = 0; i < 5; i++) {
         UILabel *star = [_stars objectAtIndex:i];
-        star.hidden = (_rating == 0);
+        star.hidden = NO;
         star.textColor = (i < _rating) ? [IPCClassicTheme accent]
-                                      : [IPCClassicTheme rgb:210 g:210 b:210];
+                                      : [IPCClassicTheme rgb:205 g:205 b:205];
     }
 }
 
 - (void)updateStateIcons {
-    // Show the state glyphs only while the mode is active.
     _shuffleIcon.hidden = ([_audio shuffleMode] == 0);
     NSInteger rp = [_audio repeatMode];
     _repeatIcon.hidden = (rp == 0);
@@ -588,35 +718,94 @@
     return out;
 }
 
-#pragma mark - Pages
+#pragma mark - Pager transitions
 
-- (void)goToPage:(IPCNowPage)page animated:(BOOL)animated {
-    _page = page;
-    CGAffineTransform t = CGAffineTransformMakeTranslation(-page * IPC_NP_PAGE_W, 0);
+- (void)goToPage:(NSInteger)dest animated:(BOOL)animated {
+    [self transitionDidFinish];
+    if (![self viewForPage:dest] || dest == _page) {
+        [self restartInactivityTimer];
+        return;
+    }
+
+    // Forward carousel: the destination is parked one slot to the right, then
+    // the strip slides exactly one page. Slots are reused and the page snaps
+    // back to its canonical slot once the animation ends.
+    NSInteger slot = _page + 1;
+    if (slot >= IPC_NP_SLOT_COUNT) slot = 0;
+
+    _transitionDest = dest;
+    _transitioning = YES;
+
+    UIView *fromView = [self viewForPage:_page];
+    UIView *destView = [self viewForPage:dest];
+    [_pagesContainer bringSubviewToFront:destView];
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    fromView.frame = CGRectMake(_page * IPC_NP_PAGE_W, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H);
+    destView.frame = CGRectMake(slot * IPC_NP_PAGE_W, 0, IPC_NP_PAGE_W, IPC_NP_BAR_H);
+    _pagesContainer.transform =
+        CGAffineTransformMakeTranslation(-_page * IPC_NP_PAGE_W, 0);
+    [CATransaction commit];
+
+    CGAffineTransform end =
+        CGAffineTransformMakeTranslation(-slot * IPC_NP_PAGE_W, 0);
+
     if (animated) {
-        [UIView beginAnimations:nil context:NULL];
-        [UIView setAnimationDuration:0.30];
+        [UIView beginAnimations:@"ipcPage" context:NULL];
+        [UIView setAnimationDuration:0.28];
         [UIView setAnimationCurve:UIViewAnimationCurveEaseInOut];
-        [UIView setAnimationBeginsFromCurrentState:YES];
-        _pagesContainer.transform = t;
+        [UIView setAnimationBeginsFromCurrentState:NO];
+        _pagesContainer.transform = end;
         [UIView commitAnimations];
+        [self performSelector:@selector(transitionDidFinish)
+                   withObject:nil
+                   afterDelay:0.29];
     } else {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
-        _pagesContainer.transform = t;
+        _pagesContainer.transform = end;
         [CATransaction commit];
+        [self transitionDidFinish];
     }
+}
+
+- (void)transitionDidFinish {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(transitionDidFinish)
+                                               object:nil];
+    if (!_transitioning || _transitionDest < 0) return;
+
+    NSInteger dest = _transitionDest;
+    _transitioning = NO;
+    _transitionDest = -1;
+
+    [_pagesContainer.layer removeAllAnimations];
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self canonicalizePageViews];
+    _pagesContainer.transform =
+        CGAffineTransformMakeTranslation(-dest * IPC_NP_PAGE_W, 0);
+    [CATransaction commit];
+
+    _page = dest;
     [self restartInactivityTimer];
 }
 
 - (void)returnToSeekBar {
-    if (_page == IPCNowPageShuffle) [self updateShuffleUIAnimated:YES];
+    if (_page == IPCNowPageScrubber) [self commitScrubberIfDirty];
+    if (_page == IPCNowPageShuffle) {
+        [_audio setShuffleMode:_shuffleMode];
+        [self updateStateIcons];
+    }
     [self goToPage:IPCNowPageSeek animated:YES];
 }
 
 - (void)restartInactivityTimer {
     [_inactivityTimer invalidate];
     _inactivityTimer = nil;
+    if (_transitioning) return;
     if (_page == IPCNowPageSeek) return;
     _inactivityTimer = [NSTimer scheduledTimerWithTimeInterval:4.0
                                                         target:self
@@ -632,8 +821,17 @@
 
 #pragma mark - Actions
 
+- (void)adjustVolumeBy:(NSInteger)dir {
+    float old = [_audio volume];
+    float v = (float)IPCClamp(old + dir * 0.05f, 0, 1);
+    if (fabsf(v - old) < 0.001f) [[IPCFeedback shared] playBoundaryBump];
+    else [_audio setVolume:v];
+    [self updateVolumeUI];
+}
+
 - (void)handleWheelStep:(NSInteger)dir {
-    [self restartInactivityTimer];
+    [self transitionDidFinish];
+
     switch (_page) {
         case IPCNowPageScrubber:
             [self stepScrubberBy:dir];
@@ -649,29 +847,22 @@
             _shuffleMode = (_shuffleMode + dir + 3) % 3;
             [self updateShuffleUIAnimated:YES];
             break;
-        case IPCNowPageVolume: {
-            float old = [_audio volume];
-            float v = (float)IPCClamp(old + dir * 0.05f, 0, 1);
-            if (fabsf(v - old) < 0.001f) [[IPCFeedback shared] playBoundaryBump];
-            else [_audio setVolume:v];
-            [self updateVolumeUI];
+        case IPCNowPageVolume:
+            [self adjustVolumeBy:dir];
             break;
-        }
         case IPCNowPageSeek:
-        default: {
+        default:
             [self goToPage:IPCNowPageVolume animated:YES];
-            float old = [_audio volume];
-            float v = (float)IPCClamp(old + dir * 0.05f, 0, 1);
-            if (fabsf(v - old) < 0.001f) [[IPCFeedback shared] playBoundaryBump];
-            else [_audio setVolume:v];
-            [self updateVolumeUI];
+            [self adjustVolumeBy:dir];
             break;
-        }
     }
+
+    if (_page != IPCNowPageSeek) [self restartInactivityTimer];
 }
 
 - (void)handleSelectTap {
-    [self restartInactivityTimer];
+    [self transitionDidFinish];
+
     switch (_page) {
         case IPCNowPageSeek:
             _scrubSeconds = (NSInteger)_currentTime;
@@ -743,8 +934,6 @@
     if (_page == IPCNowPageScrubber) {
         [self stepScrubberBy:_longDir];
     } else if (_duration > 0.1) {
-        // Advance a local cursor: the 0.5 s audio tick is too coarse to
-        // otherwise move during a 50 ms repeat.
         _longSeekTime = IPCClamp(_longSeekTime + _longDir * 2.0, 0, _duration);
         [_audio seekToFraction:(CGFloat)(_longSeekTime / _duration)];
     }
@@ -756,9 +945,6 @@
 }
 
 - (void)handlePlayPauseTap {
-    // The bottom wheel button must
-    // still pause/resume here or there is no way to stop playback from the
-    // primary screen.
     [_audio togglePlayPause];
     [self updateStateIcons];
 }
@@ -798,6 +984,11 @@
     [_scrubCommitTimer invalidate]; _scrubCommitTimer = nil;
     [_inactivityTimer invalidate]; _inactivityTimer = nil;
     [_longSeekTimer invalidate]; _longSeekTimer = nil;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(transitionDidFinish)
+                                               object:nil];
+    _transitioning = NO;
+    _transitionDest = -1;
     [_titleLabel.layer removeAllAnimations];
 }
 

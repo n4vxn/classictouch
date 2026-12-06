@@ -150,6 +150,9 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
     if (value) {
         _npView.frame = [self viewRectFromDesign:
             CGRectMake(0, IPC_STATUS_H, IPC_CLASSIC_W, IPC_CLASSIC_H - IPC_STATUS_H)];
+        // Every visit starts on the progress bar so the default bottom row is
+        // never left on a transient scrubber/volume page.
+        [_npView prepareForDisplay];
         [_npView setNeedsLayout];
     } else {
         [_npView stopTimers];

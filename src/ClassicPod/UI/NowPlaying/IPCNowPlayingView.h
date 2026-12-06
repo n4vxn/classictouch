@@ -11,12 +11,14 @@
 - (void)nowPlayingDidRequestMoreOptions;
 @end
 
+// Canonical slot order. Volume shares the progress row only while the wheel is
+// being turned, exactly like the reference player's temporary volume page.
 typedef enum {
     IPCNowPageSeek = 0,
     IPCNowPageScrubber = 1,
-    IPCNowPageRating = 2,
-    IPCNowPageShuffle = 3,
-    IPCNowPageVolume = 4
+    IPCNowPageVolume = 2,
+    IPCNowPageRating = 3,
+    IPCNowPageShuffle = 4
 } IPCNowPage;
 
 @interface IPCNowPlayingView : UIView {
@@ -36,23 +38,35 @@ typedef enum {
     UILabel *_artistLabel;
     UILabel *_albumLabel;
     UILabel *_queueLabel;
-    UILabel *_elapsedLabel;
-    UILabel *_remainingLabel;
     UILabel *_shuffleIcon;
     UILabel *_repeatIcon;
 
     UIView *_pager;
     UIView *_pagesContainer;
+    UIView *_seekPage;
+    UIView *_scrubberPage;
+    UIView *_volumePage;
+    UIView *_ratingPage;
+    UIView *_shufflePage;
     NSInteger _page;
+    NSInteger _transitionDest;
+    BOOL _transitioning;
 
+    UILabel *_elapsedLabel;
+    UILabel *_remainingLabel;
     UIView *_seekTrack;
     CAGradientLayer *_seekFill;
     CAGradientLayer *_seekRefl;
+
+    UILabel *_scrubElapsedLabel;
+    UILabel *_scrubRemainingLabel;
+    UIView *_scrubTrack;
     CALayer *_scrubThumb;
     CALayer *_scrubRefl;
     CAGradientLayer *_volFill;
     CAGradientLayer *_volRefl;
     NSMutableArray *_stars;
+    UIView *_shuffleBG;
     UIView *_shufflePill;
     UILabel *_shuffleOff;
     UILabel *_shuffleSongs;
@@ -74,6 +88,7 @@ typedef enum {
 
 @property (nonatomic, assign) id<IPCNowPlayingViewDelegate> delegate;
 
+- (void)prepareForDisplay;
 - (void)setItem:(IPCMediaItem *)item;
 - (void)setPlaying:(BOOL)playing;
 - (void)updateTime:(NSTimeInterval)currentTime duration:(NSTimeInterval)duration;
