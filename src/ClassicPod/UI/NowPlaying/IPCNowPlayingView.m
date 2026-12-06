@@ -26,8 +26,8 @@
 #define IPC_NP_TRACK_W    206.0f
 #define IPC_NP_TRACK_H    20.0f
 #define IPC_NP_TRACK_Y    2.0f
-#define IPC_NP_REM_X      248.0f
-#define IPC_NP_REM_W      52.0f
+#define IPC_NP_REM_X      250.0f
+#define IPC_NP_REM_W      50.0f
 
 @implementation IPCNowPlayingView
 
@@ -100,7 +100,8 @@
         // slots; a transition temporarily moves the destination next to the
         // current page and slides exactly one page width. That keeps every
         // change smooth and makes the return-to-progress move a single page.
-        _pager = [[UIView alloc] initWithFrame:CGRectZero];
+        _pager = [[UIView alloc] initWithFrame:
+            CGRectMake(IPC_NP_BAR_X, IPC_NP_BAR_Y, IPC_NP_BAR_W, IPC_NP_BAR_H)];
         _pager.clipsToBounds = YES;
         _pager.backgroundColor = [UIColor clearColor];
         [self addSubview:_pager];
