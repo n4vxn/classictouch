@@ -65,8 +65,10 @@ EOF
 chmod 755 work/deb/postinst
 
 echo 2.0 > work/deb/debian-binary
-COPYFILE_DISABLE=1 tar --no-xattrs -czf work/deb/control.tar.gz -C work/deb control postinst
-COPYFILE_DISABLE=1 tar --no-xattrs -czf work/deb/data.tar.gz -C "$ROOT" .
+COPYFILE_DISABLE=1 tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel \
+  -czf work/deb/control.tar.gz -C work/deb control postinst
+COPYFILE_DISABLE=1 tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel \
+  -czf work/deb/data.tar.gz -C "$ROOT" .
 rm -f "$DEB/${PKG}_${VERSION}_iphoneos-arm.deb"
 ( cd work/deb && ar rc "$OLDPWD/$DEB/${PKG}_${VERSION}_iphoneos-arm.deb" \
     debian-binary control.tar.gz data.tar.gz )
