@@ -752,15 +752,17 @@
         CGAffineTransformMakeTranslation(-slot * IPC_NP_PAGE_W, 0);
 
     if (animated) {
-        [UIView beginAnimations:@"ipcPage" context:NULL];
+        _transitionToken++;
+        NSString *animID = [NSString stringWithFormat:@"ipcPage-%lu",
+                            (unsigned long)_transitionToken];
+        [UIView beginAnimations:animID context:NULL];
         [UIView setAnimationDuration:0.28];
         [UIView setAnimationCurve:UIViewAnimationCurveEaseInOut];
         [UIView setAnimationBeginsFromCurrentState:NO];
+        [UIView setAnimationDelegate:self];
+        [UIView setAnimationDidStopSelector:@selector(pageAnimationDidStop:finished:context:)];
         _pagesContainer.transform = end;
         [UIView commitAnimations];
-        [self performSelector:@selector(transitionDidFinish)
-                   withObject:nil
-                   afterDelay:0.29];
     } else {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
@@ -771,9 +773,6 @@
 }
 
 - (void)transitionDidFinish {
-    [NSObject cancelPreviousPerformRequestsWithTarget:self
-                                             selector:@selector(transitionDidFinish)
-                                               object:nil];
     if (!_transitioning || _transitionDest < 0) return;
 
     NSInteger dest = _transitionDest;
@@ -791,6 +790,15 @@
 
     _page = dest;
     [self restartInactivityTimer];
+}
+
+- (void)pageAnimationDidStop:(NSString *)animationID
+                    finished:(BOOL)finished
+                     context:(void *)context {
+    NSString *expected = [NSString stringWithFormat:@"ipcPage-%lu",
+                          (unsigned long)_transitionToken];
+    if (![animationID isEqualToString:expected]) return;
+    [self transitionDidFinish];
 }
 
 - (void)returnToSeekBar {
@@ -984,11 +992,6 @@
     [_scrubCommitTimer invalidate]; _scrubCommitTimer = nil;
     [_inactivityTimer invalidate]; _inactivityTimer = nil;
     [_longSeekTimer invalidate]; _longSeekTimer = nil;
-    [NSObject cancelPreviousPerformRequestsWithTarget:self
-                                             selector:@selector(transitionDidFinish)
-                                               object:nil];
-    _transitioning = NO;
-    _transitionDest = -1;
     [_titleLabel.layer removeAllAnimations];
 }
 

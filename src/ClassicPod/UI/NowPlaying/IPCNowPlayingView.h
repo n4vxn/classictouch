@@ -51,6 +51,7 @@ typedef enum {
     NSInteger _page;
     NSInteger _transitionDest;
     BOOL _transitioning;
+    NSUInteger _transitionToken;
 
     UILabel *_elapsedLabel;
     UILabel *_remainingLabel;
