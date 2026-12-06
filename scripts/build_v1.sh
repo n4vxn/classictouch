@@ -1,0 +1,111 @@
+#!/bin/bash
+# Build ClassicPod for iPhone OS 3.1.3. Defaults to a fat armv6 + armv7 app.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+SDK="${IPC_SDK:-work/sdk/iPhoneOS3.1.3.sdk}"
+SRC="src/ClassicPod"
+BUILD="build"
+OBJ="$BUILD/obj"
+APP="$BUILD/IPodClassic.app"
+ARCHS="${IPC_ARCHS:-armv6 armv7}"
+
+if [ ! -d "$SDK/System/Library/Frameworks/UIKit.framework" ]; then
+  echo "error: iPhoneOS 3.1.3 SDK not found at $SDK" >&2
+  echo "set IPC_SDK to the SDK path" >&2
+  exit 1
+fi
+
+rm -rf "$OBJ" "$APP"
+mkdir -p "$OBJ" "$APP/Classic"
+
+INCLUDES=(-I"$SRC" -I"$SRC/App" -I"$SRC/Platform" -I"$SRC/Theme"
+          -I"$SRC/Media" -I"$SRC/Support"
+          -I"$SRC/UI/Wheel" -I"$SRC/UI/StatusBar" -I"$SRC/UI/SplitMenu"
+          -I"$SRC/UI/CoverFlow" -I"$SRC/UI/NowPlaying")
+
+COMMON=(
+  "$SRC/Platform/IPCDeviceProfile.m"
+  "$SRC/Platform/IPCHapticDriver.m"
+  "$SRC/Theme/IPCThemeManager.m"
+  "$SRC/Media/IPCMenuModels.m"
+  "$SRC/Theme/IPCClassicTheme.m"
+  "$SRC/UI/SplitMenu/IPCClassicView.m"
+  "$SRC/UI/StatusBar/IPCBatteryView.m"
+  "$SRC/UI/SplitMenu/IPCPreviewArtView.m"
+  "$SRC/Support/IPCSettings.m"
+  "$SRC/UI/Wheel/IPCWheelControlView.m"
+  "$SRC/Support/IPCFeedback.m"
+  "$SRC/Media/IPCMediaLibrary.m"
+  "$SRC/Media/IPCMediaPlayerEngine.m"
+  "$SRC/Media/IPCAudioController.m"
+  "$SRC/UI/CoverFlow/IPCCoverFlowView.m"
+  "$SRC/UI/CoverFlow/IPCCoverFlowAlbumView.m"
+  "$SRC/UI/NowPlaying/IPCNowPlayingView.m"
+  "$SRC/App/IPCClassicRootViewController.m"
+)
+
+for ARCH in $ARCHS; do
+  ARCH_OBJ="$OBJ/$ARCH"
+  mkdir -p "$ARCH_OBJ"
+  CFLAGS=(-target "$ARCH-apple-darwin9" -isysroot "$SDK" -miphoneos-version-min=3.1.3
+          -fno-objc-arc -fobjc-runtime=macosx-10.5 -O2 -Wall -Wno-deprecated-declarations
+          -Wno-unused-parameter "${INCLUDES[@]}")
+
+  echo "== compiling $ARCH"
+  OBJS=()
+  for f in "${COMMON[@]}"; do
+    o="$ARCH_OBJ/$(basename "${f%.m}").o"
+    clang "${CFLAGS[@]}" -c "$f" -o "$o"
+    OBJS+=("$o")
+  done
+
+  APP_OBJS=("${OBJS[@]}")
+  for f in "$SRC/App/IPCAppDelegate.m" "$SRC/App/main.m"; do
+    o="$ARCH_OBJ/$(basename "${f%.m}").o"
+    clang "${CFLAGS[@]}" -c "$f" -o "$o"
+    APP_OBJS+=("$o")
+  done
+  clang -target "$ARCH-apple-darwin9" -isysroot "$SDK" -miphoneos-version-min=3.1.3 \
+    -o "$BUILD/IPodClassic-$ARCH" "${APP_OBJS[@]}" \
+    -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
+    -framework MediaPlayer -framework AudioToolbox -lSystem
+
+  o="$ARCH_OBJ/IPCTweak.o"
+  clang "${CFLAGS[@]}" -c "$SRC/App/IPCTweak.m" -o "$o"
+  clang -target "$ARCH-apple-darwin9" -isysroot "$SDK" -miphoneos-version-min=3.1.3 \
+    -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/IPodClassicSB.dylib \
+    -Wl,-undefined,dynamic_lookup \
+    -o "$BUILD/IPodClassicSB-$ARCH.dylib" "${OBJS[@]}" "$o" \
+    -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
+    -framework MediaPlayer -framework AudioToolbox -lSystem
+done
+
+APP_SLICES=()
+DYLIB_SLICES=()
+for ARCH in $ARCHS; do
+  APP_SLICES+=("$BUILD/IPodClassic-$ARCH")
+  DYLIB_SLICES+=("$BUILD/IPodClassicSB-$ARCH.dylib")
+done
+lipo -create "${APP_SLICES[@]}" -output "$APP/IPodClassic"
+lipo -create "${DYLIB_SLICES[@]}" -output "$BUILD/IPodClassicSB.dylib"
+rm -f "${APP_SLICES[@]}" "${DYLIB_SLICES[@]}"
+
+cp "$SRC/App/Info.plist" "$APP/Info.plist"
+if [ -f Resources/Themes/Silver.ipctheme/app_icon.png ]; then
+  sips -z 57 57 Resources/Themes/Silver.ipctheme/app_icon.png --out "$APP/Icon.png" >/dev/null
+fi
+cp -R Resources/. "$APP/Classic/"
+
+if command -v ldid >/dev/null 2>&1; then
+  echo "== signing with ldid"
+  ldid -S"$SRC/App/IPodClassic.entitlements" "$APP/IPodClassic" || true
+  ldid -S "$BUILD/IPodClassicSB.dylib" || true
+else
+  echo "note: ldid not found; binaries are unsigned."
+fi
+
+echo "== done"
+file "$APP/IPodClassic" "$BUILD/IPodClassicSB.dylib"
+lipo -info "$APP/IPodClassic"
+otool -L "$APP/IPodClassic" | head -12

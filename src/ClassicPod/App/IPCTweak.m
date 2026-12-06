@@ -1,0 +1,253 @@
+#import "IPCTweak.h"
+#import "IPCCommon.h"
+#import <objc/runtime.h>
+#import <objc/message.h>
+
+static IMP orig_appDidFinish = NULL;
+
+static BOOL repl_isLocked(id self, SEL _cmd) { return NO; }
+static BOOL repl_isDeviceLocked(id self, SEL _cmd) { return NO; }
+static BOOL repl_isDeviceLockedOrBlocked(id self, SEL _cmd) { return NO; }
+static void repl_frontLocked(id self, SEL _cmd, BOOL a, BOOL b, BOOL c) { }
+
+static void IPCBoolMsg(id obj, SEL sel, BOOL value) {
+    typedef void (*Fn)(id, SEL, BOOL);
+    ((Fn)objc_msgSend)(obj, sel, value);
+}
+
+static IMP IPCReplace(Class cls, SEL sel, IMP imp, IMP *outOld) {
+    if (!cls || !sel) return NULL;
+    Method m = class_getInstanceMethod(cls, sel);
+    if (!m) return NULL;
+    IMP old = method_setImplementation(m, imp);
+    if (outOld) *outOld = old;
+    return old;
+}
+
+static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
+    if (orig_appDidFinish) ((void (*)(id, SEL, id))orig_appDidFinish)(self, _cmd, app);
+    [[IPCTweak shared] scheduleOverlay];
+}
+
+@implementation IPCTweak
+
++ (IPCTweak *)shared {
+    static IPCTweak *t = nil;
+    if (!t) t = [[IPCTweak alloc] init];
+    return t;
+}
+
+- (id)init {
+    self = [super init];
+    if (self) {
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(showRequested:)
+                                                     name:IPCTweakShowNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(hideRequested:)
+                                                     name:IPCTweakHideNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(hideRequested:)
+                                                     name:IPCTweakExitNotification object:nil];
+    }
+    return self;
+}
+
+- (void)installHooks {
+    if (_hooked) return;
+    _hooked = YES;
+
+    Class sb = NSClassFromString(@"SpringBoard");
+    if (sb) {
+        IPCReplace(sb, @selector(applicationDidFinishLaunching:),
+                   (IMP)repl_appDidFinishLaunching, &orig_appDidFinish);
+        IPCReplace(sb, @selector(isLocked), (IMP)repl_isLocked, NULL);
+    }
+
+    Class away = NSClassFromString(@"SBAwayController");
+    if (away) {
+        IPCReplace(away, @selector(isLocked), (IMP)repl_isLocked, NULL);
+        IPCReplace(away, @selector(isDeviceLocked), (IMP)repl_isDeviceLocked, NULL);
+        IPCReplace(away, @selector(isDeviceLockedOrBlocked), (IMP)repl_isDeviceLockedOrBlocked, NULL);
+        IPCReplace(away, @selector(frontLocked:animate:automatically:),
+                   (IMP)repl_frontLocked, NULL);
+    }
+
+    // If SpringBoard is already up when the dylib loads, schedule a fallback.
+    [self performSelector:@selector(scheduleOverlay) withObject:nil afterDelay:2.0];
+}
+
+- (void)scheduleOverlay {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(installOverlay) object:nil];
+    [self performSelector:@selector(installOverlay) withObject:nil afterDelay:1.2];
+}
+
+- (NSDictionary *)preferences {
+    NSArray *paths = [NSArray arrayWithObjects:
+                      @"/var/mobile/Library/Preferences/com.ipodclassic.touch.plist",
+                      @"/Library/Preferences/com.ipodclassic.touch.plist", nil];
+    NSUInteger i;
+    for (i = 0; i < [paths count]; i++) {
+        NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:[paths objectAtIndex:i]];
+        if (d) return d;
+    }
+    return nil;
+}
+
+- (void)installOverlay {
+    if (_installed) return;
+    NSDictionary *prefs = [self preferences];
+    if (prefs && [[prefs objectForKey:@"Enabled"] respondsToSelector:@selector(boolValue)] &&
+        ![[prefs objectForKey:@"Enabled"] boolValue]) {
+        return;
+    }
+
+    Class appClass = NSClassFromString(@"UIApplication");
+    id app = [appClass performSelector:@selector(sharedApplication)];
+    if ([app respondsToSelector:@selector(setStatusBarHidden:animated:)])
+        [app setStatusBarHidden:YES animated:NO];
+
+    _overlay = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
+    _overlay.windowLevel = UIWindowLevelStatusBar + 1;
+    _overlay.backgroundColor = [UIColor blackColor];
+    _root = [[IPCClassicRootViewController alloc] initWithExitDelegate:self];
+    _root.standalone = NO;
+    _root.view.frame = _overlay.bounds;
+    [_overlay addSubview:_root.view];
+    [_overlay makeKeyAndVisible];
+    [_root refreshFromAudio];
+    _installed = YES;
+
+    [self hideChrome];
+    [self dismissLockScreen];
+}
+
+- (void)teardownOverlay {
+    if (!_installed) return;
+    [_root stop];
+    [UIView beginAnimations:nil context:NULL];
+    _overlay.alpha = 0.0f;
+    [UIView commitAnimations];
+    [_overlay setHidden:YES];
+    [_root release]; _root = nil;
+    [_overlay release]; _overlay = nil;
+    _installed = NO;
+
+    [self restoreChrome];
+    Class appClass = NSClassFromString(@"UIApplication");
+    id app = [appClass performSelector:@selector(sharedApplication)];
+    if ([app respondsToSelector:@selector(setStatusBarHidden:animated:)])
+        [app setStatusBarHidden:NO animated:NO];
+}
+
+- (void)hideChrome {
+    Class sbc = NSClassFromString(@"SBStatusBarController");
+    if (sbc && [sbc respondsToSelector:@selector(sharedStatusBarController)]) {
+        id c = [sbc performSelector:@selector(sharedStatusBarController)];
+        if ([c respondsToSelector:@selector(cloakStatusBar)])
+            _statusBarCloaked = NO;
+        if ([c respondsToSelector:@selector(setCloakStatusBar:)])
+            IPCBoolMsg(c, @selector(setCloakStatusBar:), YES);
+    }
+
+    Class uic = NSClassFromString(@"SBUIController");
+    if (uic && [uic respondsToSelector:@selector(sharedInstance)]) {
+        id c = [uic performSelector:@selector(sharedInstance)];
+        if ([c respondsToSelector:@selector(contentView)]) {
+            UIView *v = [c performSelector:@selector(contentView)];
+            v.alpha = 0.0f;
+        }
+    }
+
+    NSArray *names = [NSArray arrayWithObjects:
+                      @"SBIconList", @"SBIconListView", @"SBIconScrollView",
+                      @"SBIconContentView", @"SBButtonBar", @"SBDockView",
+                      @"SBStatusBar", @"SBStatusBarWindow", nil];
+    NSArray *windows = [[UIApplication sharedApplication] windows];
+    NSUInteger i, j;
+    for (i = 0; i < [windows count]; i++) {
+        [self hideViewsIn:[windows objectAtIndex:i] names:names depth:0];
+    }
+    (void)j;
+}
+
+- (void)hideViewsIn:(UIView *)view names:(NSArray *)names depth:(NSInteger)depth {
+    if (!view || depth > 8) return;
+    NSString *cn = NSStringFromClass([view class]);
+    if ([names containsObject:cn]) {
+        view.hidden = YES;
+        view.alpha = 0.0f;
+    }
+    NSArray *subs = [view subviews];
+    NSUInteger i;
+    for (i = 0; i < [subs count]; i++)
+        [self hideViewsIn:[subs objectAtIndex:i] names:names depth:depth + 1];
+}
+
+- (void)restoreChrome {
+    Class sbc = NSClassFromString(@"SBStatusBarController");
+    if (sbc && [sbc respondsToSelector:@selector(sharedStatusBarController)]) {
+        id c = [sbc performSelector:@selector(sharedStatusBarController)];
+        if ([c respondsToSelector:@selector(setCloakStatusBar:)])
+            IPCBoolMsg(c, @selector(setCloakStatusBar:), _statusBarCloaked);
+    }
+    Class uic = NSClassFromString(@"SBUIController");
+    if (uic && [uic respondsToSelector:@selector(sharedInstance)]) {
+        id c = [uic performSelector:@selector(sharedInstance)];
+        if ([c respondsToSelector:@selector(contentView)]) {
+            UIView *v = [c performSelector:@selector(contentView)];
+            v.alpha = 1.0f;
+        }
+    }
+    NSArray *windows = [[UIApplication sharedApplication] windows];
+    NSUInteger i;
+    for (i = 0; i < [windows count]; i++)
+        [self restoreViewsIn:[windows objectAtIndex:i] names:
+            [NSArray arrayWithObjects:@"SBIconList", @"SBIconListView", @"SBIconScrollView",
+             @"SBIconContentView", @"SBButtonBar", @"SBDockView", @"SBStatusBar", nil] depth:0];
+}
+
+- (void)restoreViewsIn:(UIView *)view names:(NSArray *)names depth:(NSInteger)depth {
+    if (!view || depth > 8) return;
+    if ([names containsObject:NSStringFromClass([view class])]) {
+        view.hidden = NO;
+        view.alpha = 1.0f;
+    }
+    NSArray *subs = [view subviews];
+    NSUInteger i;
+    for (i = 0; i < [subs count]; i++)
+        [self restoreViewsIn:[subs objectAtIndex:i] names:names depth:depth + 1];
+}
+
+- (void)dismissLockScreen {
+    Class away = NSClassFromString(@"SBAwayController");
+    if (!away) return;
+    id c = nil;
+    if ([away respondsToSelector:@selector(sharedAwayController)])
+        c = [away performSelector:@selector(sharedAwayController)];
+    else if ([away respondsToSelector:@selector(sharedInstance)])
+        c = [away performSelector:@selector(sharedInstance)];
+    if (c) {
+        if ([c respondsToSelector:@selector(awayView)]) {
+            UIView *v = [c performSelector:@selector(awayView)];
+            v.hidden = YES;
+        }
+        if ([c respondsToSelector:@selector(dismiss)])
+            [c performSelector:@selector(dismiss)];
+    }
+}
+
+- (void)showRequested:(NSNotification *)n { [self installOverlay]; }
+- (void)hideRequested:(NSNotification *)n { [self teardownOverlay]; }
+
+- (void)classicRootDidRequestExit:(id)controller {
+    [self teardownOverlay];
+}
+
+@end
+
+__attribute__((constructor)) static void IPCTweakLoad(void) {
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    [[IPCTweak shared] installHooks];
+    [pool release];
+}
