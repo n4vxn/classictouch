@@ -1,0 +1,121 @@
+#!/bin/bash
+# Build the ClassicOS Stage 2 shell package. This replaces the SpringBoard job
+# with the ClassicTouch app and keeps stock SpringBoard as the recovery path.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+APP="build/ClassicTouch.app"
+[ -x "$APP/ClassicTouch" ] || { echo "run scripts/build_v1.sh first" >&2; exit 1; }
+
+ROOT="build/shell-deb-root"
+DEB="build"
+VERSION="1.0"
+PKG="com.n4vxn.classicos"
+rm -rf "$ROOT" work/shell-deb
+mkdir -p "$ROOT/Applications" "$ROOT/Library/ClassicTouch" \
+         "$ROOT/usr/libexec" "$ROOT/var/mobile/Library/Preferences" \
+         "$ROOT/DEBIAN" work/shell-deb
+
+cp -R "$APP" "$ROOT/Applications/"
+cp classicos/payload/SpringBoard-shell.plist "$ROOT/Library/ClassicTouch/"
+cp classicos/payload/classicos-shell "$ROOT/usr/libexec/"
+cp classicos/payload/classicos-enable "$ROOT/usr/libexec/"
+cp classicos/payload/classicos-disable "$ROOT/usr/libexec/"
+cp build/classicos/strip-apps-static.sh "$ROOT/Library/ClassicTouch/"
+cp build/classicos/restore-apps-static.sh "$ROOT/Library/ClassicTouch/"
+cp classicos/payload/com.n4vxn.classictouch.plist \
+   "$ROOT/var/mobile/Library/Preferences/"
+touch "$ROOT/Library/ClassicTouch/classicos"
+
+chmod 755 "$ROOT/usr/libexec/classicos-shell" \
+          "$ROOT/usr/libexec/classicos-enable" \
+          "$ROOT/usr/libexec/classicos-disable" \
+          "$ROOT/Library/ClassicTouch/strip-apps-static.sh" \
+          "$ROOT/Library/ClassicTouch/restore-apps-static.sh"
+chmod 644 "$ROOT/Library/ClassicTouch/SpringBoard-shell.plist" \
+          "$ROOT/Library/ClassicTouch/classicos" \
+          "$ROOT/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist"
+
+cat > "$ROOT/DEBIAN/control" <<EOF
+Package: $PKG
+Name: ClassicOS
+Version: $VERSION
+Architecture: iphoneos-arm
+Description: ClassicOS Stage 2 shell - ClassicTouch replaces SpringBoard, with stock SpringBoard kept as the recovery path.
+Maintainer: n4vxn
+Author: n4vxn
+Section: System
+Depends: firmware (>= 3.0)
+EOF
+
+cat > "$ROOT/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+STOCK=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
+BACKUP=/Library/ClassicTouch/SpringBoard.plist.stock
+mkdir -p /Library/ClassicTouch /var/mobile/Library/ClassicTouch
+# Stage 2 is opt-in: install leaves stock SpringBoard in charge until
+# /usr/libexec/classicos-enable is run over SSH.
+touch /Library/ClassicTouch/stage2.hold
+# The stock SpringBoard recovery path still loads the wallpaper at boot.
+if [ -e /Library/ClassicOSBackup/rootfs/Library/Wallpaper ]; then
+  mv /Library/ClassicOSBackup/rootfs/Library/Wallpaper /Library/
+fi
+[ -e "$BACKUP" ] || cp "$STOCK" "$BACKUP"
+cp /Library/ClassicTouch/SpringBoard-shell.plist "$STOCK"
+chmod 644 "$STOCK"
+chmod 755 /usr/libexec/classicos-shell
+chown 501:501 /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist 2>/dev/null || true
+chmod 600 /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist
+# Avoid a second overlay UI when the safe ClassicTouch package is also present.
+if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist ]; then
+  mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist \
+     /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.classicos-disabled
+fi
+rm -f /var/mobile/Library/ClassicTouch/disable /var/mobile/Library/ClassicTouch/shell-crashes
+sh /Library/ClassicTouch/strip-apps-static.sh || true
+launchctl unload "$STOCK" 2>/dev/null || true
+launchctl load "$STOCK" 2>/dev/null || true
+echo "ClassicOS Stage 2 shell installed. Stock SpringBoard remains at $BACKUP."
+exit 0
+EOF
+
+cat > "$ROOT/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+STOCK=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
+BACKUP=/Library/ClassicTouch/SpringBoard.plist.stock
+if [ -e "$BACKUP" ]; then cp "$BACKUP" "$STOCK"; fi
+rm -f /usr/libexec/classicos-shell /usr/libexec/classicos-enable /usr/libexec/classicos-disable
+sh /Library/ClassicTouch/restore-apps-static.sh || true
+if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.classicos-disabled ]; then
+  mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.classicos-disabled \
+     /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist
+fi
+launchctl unload "$STOCK" 2>/dev/null || true
+launchctl load "$STOCK" 2>/dev/null || true
+exit 0
+EOF
+
+cat > "$ROOT/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+rm -f /Library/ClassicTouch/SpringBoard-shell.plist \
+      /Library/ClassicTouch/strip-apps-static.sh \
+      /Library/ClassicTouch/restore-apps-static.sh \
+      /Library/ClassicTouch/classicos \
+      /Library/ClassicTouch/SpringBoard.plist.stock
+rm -rf /var/mobile/Library/ClassicTouch
+exit 0
+EOF
+
+chmod 755 "$ROOT/DEBIAN/postinst" "$ROOT/DEBIAN/prerm" "$ROOT/DEBIAN/postrm"
+
+echo 2.0 > work/shell-deb/debian-binary
+COPYFILE_DISABLE=1 tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel \
+  -czf work/shell-deb/control.tar.gz -C "$ROOT/DEBIAN" .
+COPYFILE_DISABLE=1 tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel \
+  -czf work/shell-deb/data.tar.gz -C "$ROOT" .
+rm -f "$DEB/${PKG}_${VERSION}_iphoneos-arm.deb"
+( cd work/shell-deb && ar rc "$OLDPWD/$DEB/${PKG}_${VERSION}_iphoneos-arm.deb" \
+    debian-binary control.tar.gz data.tar.gz )
+echo "built $DEB/${PKG}_${VERSION}_iphoneos-arm.deb"
+ar t "$DEB/${PKG}_${VERSION}_iphoneos-arm.deb"

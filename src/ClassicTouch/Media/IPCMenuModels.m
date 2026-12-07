@@ -6,10 +6,11 @@
 @synthesize title = _title, artist = _artist, album = _album;
 @synthesize albumArtist = _albumArtist, duration = _duration;
 @synthesize persistentID = _persistentID, nativeItem = _nativeItem, artwork = _artwork;
+@synthesize fileURL = _fileURL;
 
 - (void)dealloc {
     [_title release]; [_artist release]; [_album release]; [_albumArtist release];
-    [_nativeItem release]; [_artwork release]; [_thumbArtwork release];
+    [_nativeItem release]; [_fileURL release]; [_artwork release]; [_thumbArtwork release];
     [_mediumArtwork release];
     [super dealloc];
 }

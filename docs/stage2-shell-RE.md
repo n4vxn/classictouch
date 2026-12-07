@@ -1,0 +1,114 @@
+# Stage 2 shell — reverse-engineering notes (iOS 3.1.3)
+
+Target: `/System/Library/CoreServices/SpringBoard.app/SpringBoard`
+SHA-256 `b2ca875c968da1917ffe577b708c730c8e59ddfaa3c94efd5510fa57b2d1539d`
+
+These notes are the evidence base for `src/ClassicTouch/Platform/IPCShellHost3.m`.
+Nothing here is guessed; addresses are stock VAs and were read from the binary.
+
+## Ownership model on 3.1.3
+
+SpringBoard is not just an app. It owns:
+
+| Concern | Stock implementation |
+|---|---|
+| HID server (`com.apple.iohideventsystem`) | `sub_4277C`: `IOHIDEventSystemCreate(kCFAllocatorDefault)` + `IOHIDEventSystemOpen(sys, sub_42380, 0, 0, 0)` |
+| Touch → GSEvent translation | `sub_42380` (HID callback) → `sub_411CC` (build `__GSEvent`) → `sub_407DC` (`GSSendEvent` / `GSSendSystemEvent`) |
+| System event port | `PurpleSystemEventPort` via `GSGetPurpleSystemEventPort()` |
+| Render server (`com.apple.CARenderServer`) | QuartzCore starts it in-process; SpringBoard has no `CARenderServer*` import |
+| Backlight / dim / sleep | `-[SpringBoard setBacklightLevel:]`, `turnOffBacklight`, `dimToBlack`, `undim`, `IORegisterForSystemPower` |
+| Buttons | HID callback + `menuButtonUp:`, `lockButtonUp:`, `-[VolumeControl handleVolumeEvent:]` |
+| SpringBoardServices ABI | `com.apple.springboard.services` MIG msgids `0x1E8480–0x1E84EE` |
+
+Consequence: a replacement that does not open the HID system has no touch input.
+A replacement that advertises a Mach name but never replies makes clients block
+forever, which is worse than not advertising the name.
+
+## Mach services
+
+Stock SpringBoard acquires names with `GSRegisterPurpleNamedPort(name)` (not
+`bootstrap_check_in`). launchd owns the names through the job plist.
+
+| Name | Required for | Wire format |
+|---|---|---|
+| `PurpleSystemEventPort` | GSEvent routing | libGraphicsServices |
+| `com.apple.iohideventsystem` | touch + buttons | IOKit HID MIG |
+| `com.apple.CARenderServer` | rendering | QuartzCore |
+| `com.apple.springboard.services` | SpringBoardServices clients | MIG `0x1E8480–0x1E84EE` |
+| `com.apple.springboard.UIKit.migserver` | UIKit | `<bundle-id>.UIKit.migserver` |
+| `com.apple.springboard.watchdogserver` | watchdog assertions | reply one byte `0x01` |
+| `com.apple.SBUserNotification` | install/profile prompts | raw Mach, XML plist at msg+0x1C |
+| `com.apple.springboard` | per-app event port | bundle-id port |
+| `com.apple.springboard.remotenotifications` | APNS (inert on iPod) | MIG |
+| `com.apple.smsserver` | SMS (inert on iPod) | MIG |
+
+The replacement app's `CFBundleIdentifier` must be `com.apple.springboard` so
+UIKit checks in `com.apple.springboard.UIKit.migserver`.
+
+## Exact HID call shapes (from disassembly)
+
+```c
+IOHIDEventSystemRef sys = IOHIDEventSystemCreate(kCFAllocatorDefault);
+IOHIDEventSystemOpen(sys, hidCallback, 0, 0, 0);   // event is 4th callback arg
+```
+
+`hidCallback` (stock `sub_42380`):
+
+```c
+switch (IOHIDEventGetType(event)) {
+case kIOHIDEventTypeDigitizer: sub_411CC(event); break;
+case ...: sub_41DAC(event); break;
+...
+}
+```
+
+Touch fields used by `sub_411CC`:
+
+```c
+IOHIDEventGetIntegerValue(event, 0xB0007);      // hand info
+IOHIDEventGetChildren(event);                   // CFArray of fingers
+IOHIDEventGetIntegerValue(finger, 0xB0006);     // child type / path id
+IOHIDEventGetIntegerValue(finger, 0xB0005);     // range
+IOHIDEventGetFloatValue(finger, 0xB0000);       // x
+IOHIDEventGetFloatValue(finger, 0xB0001);       // y
+```
+
+GSEvent send (`sub_407DC`):
+
+```c
+if (sendEventHook && sendEventHook(event, port, flag) == 0) return;
+if (flag == 0) GSSendEvent(event, port);
+else           GSSendSystemEvent(event);
+```
+
+## Backlight / power
+
+`-[SpringBoard setBacklightLevel:]`, `turnOffBacklight`,
+`turnOffBacklightAfterDelay`, `dimToBlack`, `undim`, plus
+`IORegisterForSystemPower` / `IOAllowPowerChange` and
+`IOPMAssertionCreateWithName` / `IOPMAssertionRelease`.
+
+`-[VolumeControl handleVolumeEvent:]` switches on `GSEventGetType()` and
+distinguishes increase/decrease with a 5 ms `cancelPreviousPerformRequests`
+pair. The 1G has no volume buttons, so this path is inert there.
+
+## OS split
+
+- **iOS 3.1.3**: SpringBoard owns HID, render server, display power and sleep.
+- **iOS 4.2.1 / 5.1.1**: expected to still be SpringBoard-owned; not verifiable
+  without those rootfs images. Keep the legacy backend behind capability flags.
+- **iOS 6.1.6**: `backboardd` owns HID, render server, display power and the
+  IOPMrootDomain sleep ack. The shell must be a client/observer only and must
+  not advertise `com.apple.iohideventsystem` or `com.apple.CARenderServer`.
+  The `IPCShellHost6` backend is deliberately a stub until a 4G rootfs exists.
+
+## Safety rules baked into the code
+
+1. `IPCShellRecovery` counts early exits; two in a row writes the `disable` flag.
+2. The launcher (`/usr/libexec/classicos-shell`) execs stock SpringBoard when
+   `disable` or `stage2.hold` exists.
+3. Install creates `stage2.hold`; `/usr/libexec/classicos-enable` opts in.
+4. "Exit" execs the stock binary in the same process instead of falling into
+   the `KeepAlive` loop.
+5. Do not advertise a Mach name that has no handler. Unhandled names are left
+   out of `SpringBoard-shell.plist` so clients fail fast.

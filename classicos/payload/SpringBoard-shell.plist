@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EmbeddedPrivilegeDispensation</key>
+	<true/>
+	<key>KeepAlive</key>
+	<integer>1</integer>
+	<key>Label</key>
+	<string>com.apple.SpringBoard</string>
+	<key>MachServices</key>
+	<dict>
+		<key>PurpleSystemEventPort</key>
+		<dict>
+			<key>ResetAtClose</key>
+			<true/>
+		</dict>
+		<key>com.apple.CARenderServer</key>
+		<dict>
+			<key>ResetAtClose</key>
+			<true/>
+		</dict>
+		<key>com.apple.SBUserNotification</key>
+		<true/>
+		<key>com.apple.iohideventsystem</key>
+		<dict>
+			<key>ResetAtClose</key>
+			<true/>
+		</dict>
+		<key>com.apple.springboard</key>
+		<dict>
+			<key>ResetAtClose</key>
+			<true/>
+		</dict>
+		<key>com.apple.springboard.UIKit.migserver</key>
+		<dict>
+			<key>ResetAtClose</key>
+			<true/>
+		</dict>
+		<key>com.apple.springboard.services</key>
+		<dict>
+			<key>ResetAtClose</key>
+			<true/>
+		</dict>
+		<key>com.apple.springboard.watchdogserver</key>
+		<true/>
+	</dict>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/libexec/classicos-shell</string>
+	</array>
+	<key>ThrottleInterval</key>
+	<integer>2</integer>
+	<key>UserName</key>
+	<string>mobile</string>
+</dict>
+</plist>

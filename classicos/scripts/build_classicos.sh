@@ -62,11 +62,16 @@ log "generating xpwn bundle plists"
 python3 "$HERE/make_bundle_plists.py" \
     "$STOCK" "$KEYS" "$BUNDLE" "$WORK/base/FirmwareBundles/config.plist"
 
-log "patching boot chain and expanding the system partition (+${SIZE_ADD} MB)"
-( cd "$WORK/base" && "$KIT/bin/macos/ipsw" "$STOCK" base.ipsw \
-    -S "$SIZE_ADD" -ramdiskgrow 10 )
-
-BASE_IPSW="$WORK/base/base.ipsw"
+BASE_IPSW="${CLASSICOS_BASE_IPSW:-}"
+if [ -n "$BASE_IPSW" ]; then
+    log "using existing base IPSW: $BASE_IPSW"
+    require_file "$BASE_IPSW"
+else
+    log "patching boot chain and expanding the system partition (+${SIZE_ADD} MB)"
+    ( cd "$WORK/base" && "$KIT/bin/macos/ipsw" "$STOCK" base.ipsw \
+        -S "$SIZE_ADD" -ramdiskgrow 10 )
+    BASE_IPSW="$WORK/base/base.ipsw"
+fi
 [ -f "$BASE_IPSW" ] || die "xpwn did not produce $BASE_IPSW"
 
 log "extracting unencrypted root filesystem"

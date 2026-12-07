@@ -1,0 +1,9 @@
+#!/bin/sh
+# ClassicOS Stage 2 shell launcher.
+# Any of these flags forces the stock SpringBoard binary, so a bad shell build
+# can never leave the device without a UI.
+if [ -e /var/mobile/Library/ClassicTouch/disable ] || \
+   [ -e /Library/ClassicTouch/stage2.hold ]; then
+    exec /System/Library/CoreServices/SpringBoard.app/SpringBoard
+fi
+exec /Applications/ClassicTouch.app/ClassicTouch --shell

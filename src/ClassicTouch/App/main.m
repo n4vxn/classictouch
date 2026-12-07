@@ -2,7 +2,7 @@
 
 int main(int argc, char *argv[]) {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-    int rc = UIApplicationMain(argc, argv, nil, @"IPCAppDelegate");
+    int rc = UIApplicationMain(argc, argv, @"IPCShellApplication", @"IPCAppDelegate");
     [pool release];
     return rc;
 }

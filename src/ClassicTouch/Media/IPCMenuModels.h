@@ -46,6 +46,7 @@ typedef enum {
     NSTimeInterval _duration;
     unsigned long long _persistentID;
     id _nativeItem;
+    NSURL *_fileURL;
     UIImage *_artwork;
     BOOL _artworkTried;
     UIImage *_thumbArtwork;
@@ -61,6 +62,7 @@ typedef enum {
 @property (nonatomic, assign) NSTimeInterval duration;
 @property (nonatomic, assign) unsigned long long persistentID;
 @property (nonatomic, retain) id nativeItem;
+@property (nonatomic, retain) NSURL *fileURL;
 @property (nonatomic, retain) UIImage *artwork;
 
 - (NSString *)displayTitle;

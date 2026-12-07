@@ -1,0 +1,10 @@
+#!/bin/sh
+# Opt in to the ClassicOS Stage 2 shell. Kept separate from install so a bad
+# build can never activate itself on first boot.
+set -e
+rm -f /var/mobile/Library/ClassicTouch/disable
+rm -f /var/mobile/Library/ClassicTouch/shell-crashes
+rm -f /Library/ClassicTouch/stage2.hold
+sync
+killall SpringBoard 2>/dev/null || true
+echo "ClassicOS shell enabled; SpringBoard will relaunch as ClassicTouch."

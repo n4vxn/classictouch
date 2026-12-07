@@ -1,13 +1,18 @@
 #import <Foundation/Foundation.h>
+#import <AVFoundation/AVFoundation.h>
 #import "IPCMenuModels.h"
 
-@interface IPCMediaPlayerEngine : NSObject {
-    id _player;
+// AVAudioPlayer engine. Unlike MPMusicPlayerController this talks to
+// mediaserverd directly and never calls SpringBoardServices, so it is safe
+// inside the SpringBoard overlay and remains safe when ClassicOS replaces
+// SpringBoard in Stage 2.
+@interface IPCMediaPlayerEngine : NSObject <AVAudioPlayerDelegate> {
+    AVAudioPlayer *_player;
     NSArray *_items;
-    NSArray *_nativeItems;
-    NSMutableDictionary *_indexByPersistentID;
     NSInteger _index;
-    BOOL _observing;
+    float _volume;
+    NSInteger _shuffleMode;
+    NSInteger _repeatMode;
 }
 
 + (BOOL)isSupported;
