@@ -559,7 +559,9 @@ static NSString *IPCSongCountString(NSInteger n) {
     r = [IPCMenuRow row:@"Split Screen Mode" subtitle:(st.splitScreenEnabled ? @"On" : @"Off") action:IPCMenuActionToggleSplit chevron:YES]; [s add:r];
     r = [IPCMenuRow row:@"Rescan Library" action:IPCMenuActionRescan chevron:YES]; [s add:r];
     r = [IPCMenuRow row:@"Reset Settings" action:IPCMenuActionResetSettings chevron:YES]; [s add:r];
-    r = [IPCMenuRow row:@"Exit to SpringBoard" action:IPCMenuActionExit chevron:YES]; [s add:r];
+    r = [IPCMenuRow row:(IPCClassicOSMode() ? @"Restart ClassicOS" : @"Exit to SpringBoard")
+                 action:IPCMenuActionExit chevron:YES];
+    [s add:r];
     return s;
 }
 
@@ -570,7 +572,8 @@ static NSString *IPCSongCountString(NSInteger n) {
     [s add:[IPCMenuRow row:@"Target" subtitle:@"iPhone OS 3.1.3 / armv6" action:IPCMenuActionNone chevron:NO]];
     [s add:[IPCMenuRow row:@"Audio" subtitle:[_audio engineName] action:IPCMenuActionNone chevron:NO]];
     [s add:[IPCMenuRow row:@"Songs" subtitle:[NSString stringWithFormat:@"%d", (int)[[_audio songs] count]] action:IPCMenuActionNone chevron:NO]];
-    [s add:[IPCMenuRow row:@"Exit to SpringBoard" action:IPCMenuActionExit chevron:YES]];
+    [s add:[IPCMenuRow row:(IPCClassicOSMode() ? @"Restart ClassicOS" : @"Exit to SpringBoard")
+                 action:IPCMenuActionExit chevron:NO]];
     return s;
 }
 
@@ -853,6 +856,16 @@ static NSString *IPCSongCountString(NSInteger n) {
     while ([_screens count] > 1) [_screens removeLastObject];
     [_viewport setScreen:_rootScreen resetScroll:NO];
     [self refreshPreview];
+}
+
+// Physical Home button on the iPod touch. The SpringBoard host calls these so
+// the button behaves like MENU without showing the stock home screen.
+- (void)handleHardwareMenuButton {
+    [self wheelDidTapMenu:nil];
+}
+
+- (void)handleHardwareMenuLongPress {
+    [self wheelDidLongPressMenu:nil];
 }
 
 - (void)wheelDidTapSelect:(IPCWheelControlView *)wheel {

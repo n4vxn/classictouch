@@ -1,0 +1,34 @@
+# LaunchDaemons removed from the ClassicOS root filesystem.
+# Kept services cover boot, lockdownd/AFC sync, media playback, Wi-Fi and the
+# SpringBoard hardware host. Anything not needed for those is listed here.
+com.apple.AOSNotification.plist
+com.apple.AddressBook.plist
+com.apple.BTServer.plist
+com.apple.DumpPanic.plist
+com.apple.MobileInternetSharing.plist
+com.apple.ReportCrash.DirectoryService.plist
+com.apple.ReportCrash.Jetsam.plist
+com.apple.ReportCrash.SafetyNet.plist
+com.apple.ReportCrash.SimulateCrash.plist
+com.apple.ReportCrash.plist
+com.apple.apsd.plist
+com.apple.chud.chum.plist
+com.apple.chud.pilotfish.plist
+com.apple.daily.plist
+com.apple.dataaccess.dataaccessd.plist
+com.apple.datamigrator.plist
+com.apple.gmmd.plist
+com.apple.graphicsservices.sample.plist
+com.apple.iqagent.plist
+com.apple.itunesstored.plist
+com.apple.locationd.plist
+com.apple.mobile.obliteration.plist
+com.apple.mobile.profile_janitor.plist
+com.apple.nmbd.plist
+com.apple.powerlog.plist
+com.apple.racoon.plist
+com.apple.searchd.plist
+com.apple.smbd.plist
+com.apple.stackshot.server.plist
+com.apple.tcpdump.server.plist
+com.apple.usbptpd.plist

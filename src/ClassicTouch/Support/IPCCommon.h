@@ -34,6 +34,12 @@ extern NSString *const IPCTweakExitNotification;
 extern NSString *const IPCTweakShowNotification;
 extern NSString *const IPCTweakHideNotification;
 
+// A restored ClassicOS image drops this marker. It lets the SpringBoard host
+// change exit behaviour without compiling a second tweak.
+static inline BOOL IPCClassicOSMode(void) {
+    return [[NSFileManager defaultManager] fileExistsAtPath:@"/Library/ClassicTouch/classicos"];
+}
+
 static inline CGFloat IPCClamp(CGFloat v, CGFloat lo, CGFloat hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }

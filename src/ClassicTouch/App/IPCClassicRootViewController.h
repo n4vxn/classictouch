@@ -32,5 +32,7 @@
 - (void)refreshFromAudio;
 - (void)rebuildScreens;
 - (void)stop;
+- (void)handleHardwareMenuButton;
+- (void)handleHardwareMenuLongPress;
 
 @end

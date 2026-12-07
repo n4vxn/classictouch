@@ -1,0 +1,10 @@
+# Extra static bloat removed from the root filesystem.
+# Paths are relative to the mounted root and may be files or directories.
+/Developer
+/Library/Wallpaper
+/Library/Ringtones
+/Library/Printers
+/Library/Internet Plug-Ins
+/Library/MobileSubstrate
+/private/var/root/Media/Cydia
+/usr/share/man

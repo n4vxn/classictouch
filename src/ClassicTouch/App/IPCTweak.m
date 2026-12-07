@@ -2,8 +2,12 @@
 #import "IPCCommon.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
+#include <stdlib.h>
+#include <unistd.h>
 
 static IMP orig_appDidFinish = NULL;
+static IMP orig_menuButtonUp = NULL;
+static IMP orig_menuButtonHeld = NULL;
 
 static BOOL repl_isLocked(id self, SEL _cmd) { return NO; }
 static BOOL repl_isDeviceLocked(id self, SEL _cmd) { return NO; }
@@ -13,6 +17,11 @@ static void repl_frontLocked(id self, SEL _cmd, BOOL a, BOOL b, BOOL c) { }
 static void IPCBoolMsg(id obj, SEL sel, BOOL value) {
     typedef void (*Fn)(id, SEL, BOOL);
     ((Fn)objc_msgSend)(obj, sel, value);
+}
+
+static BOOL IPCBoolGet(id obj, SEL sel) {
+    typedef BOOL (*Fn)(id, SEL);
+    return ((Fn)objc_msgSend)(obj, sel);
 }
 
 static IMP IPCReplace(Class cls, SEL sel, IMP imp, IMP *outOld) {
@@ -26,7 +35,29 @@ static IMP IPCReplace(Class cls, SEL sel, IMP imp, IMP *outOld) {
 
 static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
     if (orig_appDidFinish) ((void (*)(id, SEL, id))orig_appDidFinish)(self, _cmd, app);
-    [[IPCTweak shared] scheduleOverlay];
+    // SpringBoard has finished its own launch. Install ClassicTouch in the
+    // same call stack so its window covers the home screen immediately.
+    [[IPCTweak shared] installOverlay];
+}
+
+static void repl_menuButtonUp(id self, SEL _cmd, id event) {
+    IPCTweak *tweak = [IPCTweak shared];
+    if ([tweak isOverlayInstalled]) {
+        if (![tweak menuHeld]) [tweak hardwareMenuTap];
+        [tweak setMenuHeld:NO];
+        return;
+    }
+    if (orig_menuButtonUp) ((void (*)(id, SEL, id))orig_menuButtonUp)(self, _cmd, event);
+}
+
+static void repl_menuButtonHeld(id self, SEL _cmd) {
+    IPCTweak *tweak = [IPCTweak shared];
+    if ([tweak isOverlayInstalled]) {
+        [tweak setMenuHeld:YES];
+        [tweak hardwareMenuLongPress];
+        return;
+    }
+    if (orig_menuButtonHeld) ((void (*)(id, SEL))orig_menuButtonHeld)(self, _cmd);
 }
 
 @implementation IPCTweak
@@ -62,7 +93,16 @@ static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
         IPCReplace(sb, @selector(applicationDidFinishLaunching:),
                    (IMP)repl_appDidFinishLaunching, &orig_appDidFinish);
         IPCReplace(sb, @selector(isLocked), (IMP)repl_isLocked, NULL);
+        IPCReplace(sb, @selector(menuButtonUp:),
+                   (IMP)repl_menuButtonUp, &orig_menuButtonUp);
+        IPCReplace(sb, @selector(_menuButtonWasHeld),
+                   (IMP)repl_menuButtonHeld, &orig_menuButtonHeld);
     }
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(didBecomeActive:)
+                                                 name:UIApplicationDidBecomeActiveNotification
+                                               object:nil];
 
     Class away = NSClassFromString(@"SBAwayController");
     if (away) {
@@ -73,13 +113,15 @@ static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
                    (IMP)repl_frontLocked, NULL);
     }
 
-    // If SpringBoard is already up when the dylib loads, schedule a fallback.
-    [self performSelector:@selector(scheduleOverlay) withObject:nil afterDelay:2.0];
+    // If SpringBoard is already up when the dylib loads, the launch hook will
+    // not fire again. This short fallback covers that case without delaying
+    // the normal boot path.
+    [self performSelector:@selector(scheduleOverlay) withObject:nil afterDelay:0.5];
 }
 
 - (void)scheduleOverlay {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(installOverlay) object:nil];
-    [self performSelector:@selector(installOverlay) withObject:nil afterDelay:1.2];
+    [self performSelector:@selector(installOverlay) withObject:nil afterDelay:0.0];
 }
 
 - (NSDictionary *)preferences {
@@ -95,7 +137,14 @@ static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
 }
 
 - (void)installOverlay {
-    if (_installed) return;
+    if (_installed) {
+        // A fallback may have installed the window before SpringBoard finished
+        // launching. Re-assert it instead of letting the home screen win.
+        [self dismissLockScreen];
+        [self hideChrome];
+        [_overlay makeKeyAndVisible];
+        return;
+    }
     NSDictionary *prefs = [self preferences];
     if (prefs && [[prefs objectForKey:@"Enabled"] respondsToSelector:@selector(boolValue)] &&
         ![[prefs objectForKey:@"Enabled"] boolValue]) {
@@ -107,9 +156,14 @@ static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
     if ([app respondsToSelector:@selector(setStatusBarHidden:animated:)])
         [app setStatusBarHidden:YES animated:NO];
 
+    // Clear the stock chrome and lock screen first so the home screen is never
+    // painted between SpringBoard finishing launch and our window appearing.
+    [self hideChrome];
+    [self dismissLockScreen];
+
     _overlay = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
     _overlay.windowLevel = UIWindowLevelStatusBar + 1;
-    _overlay.backgroundColor = [UIColor blackColor];
+    _overlay.backgroundColor = [UIColor whiteColor];
     _root = [[IPCClassicRootViewController alloc] initWithExitDelegate:self];
     _root.standalone = NO;
     _root.view.frame = _overlay.bounds;
@@ -145,7 +199,7 @@ static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
     if (sbc && [sbc respondsToSelector:@selector(sharedStatusBarController)]) {
         id c = [sbc performSelector:@selector(sharedStatusBarController)];
         if ([c respondsToSelector:@selector(cloakStatusBar)])
-            _statusBarCloaked = NO;
+            _statusBarCloaked = IPCBoolGet(c, @selector(cloakStatusBar));
         if ([c respondsToSelector:@selector(setCloakStatusBar:)])
             IPCBoolMsg(c, @selector(setCloakStatusBar:), YES);
     }
@@ -237,10 +291,39 @@ static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
     }
 }
 
+- (BOOL)isOverlayInstalled { return _installed; }
+- (BOOL)menuHeld { return _menuHeld; }
+- (void)setMenuHeld:(BOOL)held { _menuHeld = held; }
+
+- (void)hardwareMenuTap {
+    if (_installed && _root) [_root handleHardwareMenuButton];
+}
+
+- (void)hardwareMenuLongPress {
+    if (_installed && _root) [_root handleHardwareMenuLongPress];
+}
+
+- (void)didBecomeActive:(NSNotification *)n {
+    if (!_installed) return;
+    // Coming back from sleep must not leave the stock lock screen or chrome
+    // on top of the ClassicOS window.
+    [self dismissLockScreen];
+    [self hideChrome];
+    [_overlay makeKeyAndVisible];
+}
+
 - (void)showRequested:(NSNotification *)n { [self installOverlay]; }
 - (void)hideRequested:(NSNotification *)n { [self teardownOverlay]; }
 
 - (void)classicRootDidRequestExit:(id)controller {
+    if (IPCClassicOSMode()) {
+        // There is no stock home screen to return to. Persist playback state
+        // and let launchd relaunch SpringBoard, which brings ClassicOS back.
+        [[NSNotificationCenter defaultCenter] postNotificationName:IPCTweakHideNotification
+                                                            object:nil];
+        sync();
+        exit(0);
+    }
     [self teardownOverlay];
 }
 
