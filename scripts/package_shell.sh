@@ -17,6 +17,18 @@ mkdir -p "$ROOT/Applications" "$ROOT/Library/ClassicTouch" \
          "$ROOT/DEBIAN" work/shell-deb
 
 cp -R "$APP" "$ROOT/Applications/"
+# UIKit registers <bundle-id>.UIKit.migserver. The job advertises
+# com.apple.springboard.UIKit.migserver, so the shell bundle must use the stock
+# bundle id. The standalone ClassicTouch.app keeps its own id.
+cp -R "$APP" "$ROOT/Applications/ClassicTouchShell.app"
+plutil -replace CFBundleIdentifier -string com.apple.springboard \
+       "$ROOT/Applications/ClassicTouchShell.app/Info.plist"
+plutil -replace CFBundleDisplayName -string SpringBoard \
+       "$ROOT/Applications/ClassicTouchShell.app/Info.plist"
+if command -v ldid >/dev/null 2>&1; then
+  ldid -S"classicos/payload/ClassicTouchShell.entitlements" \
+       "$ROOT/Applications/ClassicTouchShell.app/ClassicTouch" || true
+fi
 cp classicos/payload/SpringBoard-shell.plist "$ROOT/Library/ClassicTouch/"
 cp classicos/payload/classicos-shell "$ROOT/usr/libexec/"
 cp classicos/payload/classicos-enable "$ROOT/usr/libexec/"

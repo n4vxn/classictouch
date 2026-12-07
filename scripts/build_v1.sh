@@ -44,6 +44,7 @@ COMMON=(
   "$SRC/UI/NowPlaying/IPCNowPlayingView.m"
   "$SRC/App/IPCClassicRootViewController.m"
   "$SRC/App/IPCShellApplication.m"
+  "$SRC/Platform/IPCHIDSystem.m"
   "$SRC/Platform/IPCShellHost.m"
   "$SRC/Platform/IPCShellHost3.m"
   "$SRC/Platform/IPCShellHost6.m"
@@ -74,7 +75,7 @@ for ARCH in $ARCHS; do
   clang -target "$ARCH-apple-darwin9" -isysroot "$SDK" -miphoneos-version-min=3.1.3 \
     -o "$BUILD/ClassicTouch-$ARCH" "${APP_OBJS[@]}" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
-    -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -lSystem
+    -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -framework IOKit -lSystem
 
   o="$ARCH_OBJ/IPCTweak.o"
   clang "${CFLAGS[@]}" -c "$SRC/App/IPCTweak.m" -o "$o"
@@ -83,7 +84,7 @@ for ARCH in $ARCHS; do
     -Wl,-undefined,dynamic_lookup \
     -o "$BUILD/ClassicTouchSB-$ARCH.dylib" "${OBJS[@]}" "$o" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
-    -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -lSystem
+    -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -framework IOKit -lSystem
 done
 
 APP_SLICES=()

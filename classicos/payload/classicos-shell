@@ -6,4 +6,4 @@ if [ -e /var/mobile/Library/ClassicTouch/disable ] || \
    [ -e /Library/ClassicTouch/stage2.hold ]; then
     exec /System/Library/CoreServices/SpringBoard.app/SpringBoard
 fi
-exec /Applications/ClassicTouch.app/ClassicTouch --shell
+exec /Applications/ClassicTouchShell.app/ClassicTouch --shell

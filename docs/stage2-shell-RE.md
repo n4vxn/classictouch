@@ -88,9 +88,71 @@ else           GSSendSystemEvent(event);
 `IORegisterForSystemPower` / `IOAllowPowerChange` and
 `IOPMAssertionCreateWithName` / `IOPMAssertionRelease`.
 
+Backlight is **not** a GraphicsServices call in stock SpringBoard. It is:
+
+```c
+IOHIDEventSystemSetProperty(gHID, CFSTR("DisplayBrightness"), @(level));
+IOHIDEventSystemSetProperty(gHID, CFSTR("DisplayBrightnessFactor"), @(level));
+```
+
 `-[VolumeControl handleVolumeEvent:]` switches on `GSEventGetType()` and
 distinguishes increase/decrease with a 5 ms `cancelPreviousPerformRequests`
 pair. The 1G has no volume buttons, so this path is inert there.
+
+## Buttons
+
+UIKit's `-[UIApplication handleEvent:withNewEvent:]` dispatches GSEvents to
+`_UIApp` selectors. The relevant GSEvent types:
+
+| Type | Selector |
+|---|---|
+| 1000 / 0x3E8 | `menuButtonDown:` |
+| 1004 / 0x3EC | `menuButtonUp:` |
+| 1010 / 0x3F2 | `lockButtonDown:` |
+| 1011 / 0x3F3 | `lockButtonUp:` |
+| 1006–1009 / 0x3EE–0x3F1 | `volumeChanged:` |
+| 1014 / 0x3F6 | `lockDevice:` |
+| 100 / 0x64 | `resetIdleTimer` |
+| 1102 / 0x44E | `setBacklightFactor:` |
+| 1103 / 0x44F | `setBacklightLevel:` |
+
+HID keyboard events (type 3) use Consumer page `0x0C`:
+
+| Usage | Button |
+|---|---|
+| `0x30` | lock / power |
+| `0x40` | menu / home |
+| `0xE9` | volume up |
+| `0xEA` | volume down |
+| `0x21` | headset |
+| `0x2E` | ringer |
+
+Fields: `0x30000` usage, `0x30001` usage page, `0x30002` down flag.
+Hold timing is SpringBoard's own `NSTimer` (menu 2.0 s, lock 2.5 s); it is not
+encoded in the event.
+
+## GSEvent record for touch
+
+`GSEventCreateWithEventRecord(record)` allocates a CF object of
+`payloadLength + 52` bytes and copies the record after the 8-byte CF base.
+Record layout (base = record pointer):
+
+| Offset | Field |
+|---|---|
+| `0x00` | type (`0xBB9` for touch; remapped via `0x3C`) |
+| `0x04` | subtype |
+| `0x10` | x (float) |
+| `0x14` | y (float) |
+| `0x18` | window context / destination port |
+| `0x20` | window context id |
+| `0x24` | hand info |
+| `0x30` | payload length |
+| `0x34` | payload (path info array) |
+| `0x3C` | touch sub-usage |
+
+`GSSendEvent(event, port)` delivers it; `GSSendSystemEvent(event)` targets
+`PurpleSystemEventPort`. This is the remaining Stage 2 touch work.
+
 
 ## OS split
 

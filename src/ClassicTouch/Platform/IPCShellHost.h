@@ -55,7 +55,7 @@ enum {
 + (id<IPCShellHost>)hostForCurrentDevice;
 @end
 
-@interface IPCShellRuntime : NSObject <IPCShellHostDelegate> {
+@interface IPCShellRuntime : NSObject <IPCShellHostDelegate, UIAlertViewDelegate> {
     id<IPCShellHost> _host;
     id _root;
     BOOL _running;
@@ -65,6 +65,8 @@ enum {
 - (BOOL)isShellMode;
 - (BOOL)startWithRoot:(id)root;
 - (void)stop;
+- (id<IPCEventHost>)eventHost;
+- (id<IPCPowerDisplayDriver>)powerDisplayDriver;
 - (void)menuButtonTap;
 - (void)menuButtonHeld;
 - (void)lockButton;

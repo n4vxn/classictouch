@@ -1,9 +1,18 @@
 #import "IPCShellApplication.h"
 #import "IPCShellHost.h"
 
+// UIKit dispatches hardware GSEvents onto the principal UIApplication instance.
+// On 3.1.3 these methods are no-ops in UIKit and exist only as override points,
+// so the shell supplies the behaviour. The HID path in IPCHIDSystem drives the
+// same runtime directly; these selectors cover events that arrive as GSEvents
+// from other processes (for example GSEventLockDevice / GSEventSetBacklight*).
 @implementation IPCShellApplication
 
++ (BOOL)registerForSystemEvents { return YES; }
++ (BOOL)rendersLocally { return YES; }
+
 - (void)menuButtonUp:(id)event {
+    (void)event;
     [[IPCShellRuntime shared] menuButtonTap];
 }
 
@@ -12,6 +21,7 @@
 }
 
 - (void)lockButtonUp:(id)event {
+    (void)event;
     [[IPCShellRuntime shared] lockButton];
 }
 
@@ -19,11 +29,36 @@
     [[IPCShellRuntime shared] lockButtonHeld];
 }
 
+- (void)lockDevice:(id)event {
+    (void)event;
+    [[IPCShellRuntime shared] lockButton];
+}
+
 - (void)volumeChanged:(id)event {
-    // The 1G has no hardware volume buttons. On later iPods this event also
-    // carries the direction; the shell host normalises it once the exact
-    // GSEvent layout is confirmed.
+    // The 1G has no hardware volume buttons. On later iPods the event carries
+    // the direction; the HID path normalises it.
+    (void)event;
     [[IPCShellRuntime shared] volumeChanged:1];
+}
+
+- (void)setBacklightLevel:(float)level {
+    [[[IPCShellRuntime shared] powerDisplayDriver] setBacklightLevel:level];
+}
+
+- (void)setBacklightFactor:(float)level {
+    [[[IPCShellRuntime shared] powerDisplayDriver] setBacklightLevel:level];
+}
+
+- (void)resetIdleTimer {
+    [[[IPCShellRuntime shared] powerDisplayDriver] resetIdleTimer];
+}
+
+- (void)powerDown {
+    [[[IPCShellRuntime shared] powerDisplayDriver] halt];
+}
+
+- (void)reboot {
+    [[[IPCShellRuntime shared] powerDisplayDriver] reboot];
 }
 
 @end

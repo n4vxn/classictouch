@@ -65,8 +65,23 @@
 }
 
 - (void)lockButtonHeld {
+    // Stock SpringBoard shows a power slider after a 2.5 s hold. Do not halt
+    // immediately; confirm first.
+    UIAlertView *alert = [[UIAlertView alloc] initWithTitle:@"Power"
+                                                    message:nil
+                                                   delegate:self
+                                          cancelButtonTitle:@"Cancel"
+                                          otherButtonTitles:@"Power Off", @"Reboot", nil];
+    [alert show];
+    [alert release];
+}
+
+- (void)alertView:(UIAlertView *)alertView clickedButtonAtIndex:(NSInteger)buttonIndex {
+    (void)alertView;
     id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
-    if (power) [power halt];
+    if (!power) return;
+    if (buttonIndex == 1) [power halt];
+    else if (buttonIndex == 2) [power reboot];
 }
 
 - (void)volumeChanged:(NSInteger)direction {
