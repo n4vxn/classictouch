@@ -13,6 +13,7 @@ VERSION="1.0"
 PKG="com.n4vxn.classicos"
 rm -rf "$ROOT" work/shell-deb
 mkdir -p "$ROOT/Applications" "$ROOT/Library/ClassicTouch" \
+         "$ROOT/Library/LaunchDaemons" \
          "$ROOT/usr/libexec" "$ROOT/var/mobile/Library/Preferences" \
          "$ROOT/DEBIAN" work/shell-deb
 
@@ -36,6 +37,9 @@ cp classicos/payload/SpringBoard-shell.plist "$ROOT/Library/ClassicTouch/"
 cp classicos/payload/classicos-shell "$ROOT/usr/libexec/"
 cp classicos/payload/classicos-enable "$ROOT/usr/libexec/"
 cp classicos/payload/classicos-disable "$ROOT/usr/libexec/"
+cp classicos/payload/classicos-supervisor "$ROOT/usr/libexec/"
+cp classicos/payload/com.n4vxn.classicos-supervisor.plist \
+   "$ROOT/Library/LaunchDaemons/"
 cp build/classicos/strip-apps-static.sh "$ROOT/Library/ClassicTouch/"
 cp build/classicos/restore-apps-static.sh "$ROOT/Library/ClassicTouch/"
 touch "$ROOT/Library/ClassicTouch/classicos"
@@ -43,10 +47,12 @@ touch "$ROOT/Library/ClassicTouch/classicos"
 chmod 755 "$ROOT/usr/libexec/classicos-shell" \
           "$ROOT/usr/libexec/classicos-enable" \
           "$ROOT/usr/libexec/classicos-disable" \
+          "$ROOT/usr/libexec/classicos-supervisor" \
           "$ROOT/Library/ClassicTouch/strip-apps-static.sh" \
           "$ROOT/Library/ClassicTouch/restore-apps-static.sh"
 chmod 644 "$ROOT/Library/ClassicTouch/SpringBoard-shell.plist" \
-          "$ROOT/Library/ClassicTouch/classicos"
+          "$ROOT/Library/ClassicTouch/classicos" \
+          "$ROOT/Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist"
 
 cat > "$ROOT/DEBIAN/control" <<EOF
 Package: $PKG
@@ -78,7 +84,8 @@ fi
 [ -e "$BACKUP" ] || cp "$STOCK" "$BACKUP"
 cp /Library/ClassicTouch/SpringBoard-shell.plist "$STOCK"
 chmod 644 "$STOCK"
-chmod 755 /usr/libexec/classicos-shell
+chmod 755 /usr/libexec/classicos-shell /usr/libexec/classicos-supervisor
+chmod 644 /Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist
 chown 501:501 /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist 2>/dev/null || true
 chmod 600 /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist
 # Avoid a second overlay UI when the safe ClassicTouch package is also present.
@@ -92,10 +99,21 @@ if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib ]; then
   mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib \
      /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off
 fi
-rm -f /var/mobile/Library/ClassicTouch/disable /var/mobile/Library/ClassicTouch/shell-crashes
+rm -f /var/mobile/Library/ClassicTouch/disable \
+      /var/mobile/Library/ClassicTouch/shell-crashes \
+      /var/mobile/Library/ClassicTouch/shell-exits \
+      /var/mobile/Library/ClassicTouch/shell-healthy \
+      /var/mobile/Library/ClassicTouch/shell-heartbeat
+# The dpkg-triggered job reload is intentional; don't count it as a crash.
+date +%s > /var/mobile/Library/ClassicTouch/.restart-requested 2>/dev/null || true
 sh /Library/ClassicTouch/strip-apps-static.sh || true
 launchctl unload "$STOCK" 2>/dev/null || true
 launchctl load "$STOCK" 2>/dev/null || true
+# Load (or refresh) the root supervisor after the shell job so its first
+# health window sees the new job on disk.
+SUPERVISOR=/Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist
+launchctl unload "$SUPERVISOR" 2>/dev/null || true
+launchctl load "$SUPERVISOR" 2>/dev/null || true
 echo "ClassicOS Stage 2 shell installed. Stock SpringBoard remains at $BACKUP."
 exit 0
 EOF
@@ -106,8 +124,10 @@ cat > "$ROOT/DEBIAN/prerm" <<'EOF'
 if [ "$1" != "remove" ]; then exit 0; fi
 STOCK=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
 BACKUP=/Library/ClassicTouch/SpringBoard.plist.stock
+SUPERVISOR=/Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist
+launchctl unload "$SUPERVISOR" 2>/dev/null || true
 if [ -e "$BACKUP" ]; then cp "$BACKUP" "$STOCK"; fi
-rm -f /usr/libexec/classicos-shell /usr/libexec/classicos-enable /usr/libexec/classicos-disable
+rm -f /usr/libexec/classicos-shell /usr/libexec/classicos-enable /usr/libexec/classicos-disable /usr/libexec/classicos-supervisor
 sh /Library/ClassicTouch/restore-apps-static.sh || true
 if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off ]; then
   mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off \
@@ -130,7 +150,8 @@ rm -f /Library/ClassicTouch/SpringBoard-shell.plist \
       /Library/ClassicTouch/strip-apps-static.sh \
       /Library/ClassicTouch/restore-apps-static.sh \
       /Library/ClassicTouch/classicos \
-      /Library/ClassicTouch/SpringBoard.plist.stock
+      /Library/ClassicTouch/SpringBoard.plist.stock \
+      /Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist
 rm -rf /var/mobile/Library/ClassicTouch
 exit 0
 EOF

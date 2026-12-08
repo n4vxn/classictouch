@@ -3,18 +3,18 @@
 #
 # Root LaunchDaemon (KeepAlive) that guards the Stage 2 shell:
 #
-#   * the shell must create /var/mobile/Library/ClassicTouch/shell-healthy
-#     within 30s of boot (the launcher creates it 10s after it comes up);
-#   * if the flag never appears, or the SpringBoard job is restarted twice,
-#     the supervisor writes .../disable (classicos-shell refuses to start the
-#     shell while that exists), restores the stock SpringBoard job from
+#   * the shell writes .../shell-healthy 10s after its UI is up;
+#   * the shell rewrites .../shell-heartbeat every 5s from the main run loop;
+#   * if the health marker never appears within the boot window, or the
+#     heartbeat goes stale (main thread hung), the supervisor writes
+#     .../disable (classicos-shell refuses to start the shell while that
+#     exists), restores the stock SpringBoard job from
 #     /Library/ClassicTouch/SpringBoard.plist.stock when present, and runs
 #     launchctl unload/load on it.
 #
-# It never touches user data. The only file it ever removes is a stale health
-# marker left over from a previous boot, which the shell rewrites on the next
-# one; everything else it does is a write to its own control files or to the
-# SpringBoard job.
+# It never touches user data. The only files it ever removes are its own
+# control markers; everything else it does is a write to its own control files
+# or to the SpringBoard job.
 
 set -u
 umask 022
@@ -23,10 +23,11 @@ export PATH
 
 D=/var/mobile/Library/ClassicTouch
 HEALTHY="$D/shell-healthy"
+HEARTBEAT="$D/shell-heartbeat"
 EXITS="$D/shell-exits"
 DISABLE="$D/disable"
 LOG="$D/supervisor.log"
-MARK="$D/.supervisor-boot"
+RESTART="$D/.restart-requested"
 
 HOLD=/Library/ClassicTouch/stage2.hold
 SHELL_JOB=/Library/ClassicTouch/SpringBoard-shell.plist
@@ -34,32 +35,66 @@ STOCK_JOB=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
 STOCK_BAK=/Library/ClassicTouch/SpringBoard.plist.stock
 LABEL=com.apple.SpringBoard
 
-BOOT_WINDOW=30		# seconds after boot the shell has to report in
-MAX_EXITS=2		# shell restarts tolerated before falling back
-POLL=2			# pid poll interval while supervising
-LOG_MAX=65536		# rotate supervisor.log at 64 KiB
+BOOT_WINDOW=75		# seconds after the job starts that the shell must report in
+BOOT_CAP=180		# absolute maximum wait from kernel boot
+HB_TIMEOUT=45		# stale heartbeat seconds before a hang is assumed
+RESTART_GRACE=60	# a written restart request covers this many seconds
+STABLE=75		# healthy seconds after which the restart count is cleared
+MAX_EXITS=3		# unexpected restarts tolerated before falling back
+POLL=3			# poll interval while supervising
 
 log() {
-	_size=$(wc -c < "$LOG" 2>/dev/null) || _size=0
-	case "$_size" in ''|*[!0-9]*) _size=0 ;; esac
-	if [ "$_size" -gt "$LOG_MAX" ]; then
-		tail -n 200 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
+	# This image has no wc/tail/awk, so rotate by line count with grep+sed.
+	if [ -f "$LOG" ]; then
+		_lines=$(grep -c '' "$LOG" 2>/dev/null) || _lines=0
+		case "$_lines" in ''|*[!0-9]*) _lines=0 ;; esac
+		if [ "$_lines" -gt 2000 ]; then
+			sed -n '2001,$p' "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
+		fi
 	fi
 	echo "$(date '+%Y-%m-%d %H:%M:%S') [$$] $*" >> "$LOG" 2>/dev/null || true
 }
 
 # kern.boottime looks like: { sec = 1300000000, usec = 123456 } Thu ...
+# The leading space/{ keeps the greedy match from hitting "usec = 0".
 boot_sec() {
 	sysctl -n kern.boottime 2>/dev/null |
-		sed -n 's/.*sec = \([0-9][0-9]*\).*/\1/p'
+		sed -n 's/.*[ {]sec = \([0-9][0-9]*\).*/\1/p'
+}
+
+# Numeric epoch stored in a marker file, or 0 when missing/garbage. The shell
+# writes the value itself, so a marker carried over from an earlier boot is
+# easy to reject instead of trusting its mtime.
+epoch_of() {
+	_e=$(cat "$1" 2>/dev/null) || _e=
+	case "$_e" in
+	''|*[!0-9]*) echo 0 ;;
+	*) echo "$_e" ;;
+	esac
+}
+
+# Newest of the "the shell is alive" markers.
+alive_epoch() {
+	_h=$(epoch_of "$HEALTHY")
+	_b=$(epoch_of "$HEARTBEAT")
+	if [ "$_b" -gt "$_h" ]; then echo "$_b"; else echo "$_h"; fi
+}
+
+# True while a script-requested restart (enable/disable/install) is recent.
+# Stays true for a burst of restarts instead of being consumed by the first.
+restart_recent() {
+	_r=$(epoch_of "$RESTART")
+	[ "$_r" -gt 0 ] || return 1
+	_n=$(date +%s)
+	[ "$((_n - _r))" -ge -5 ] && [ "$((_n - _r))" -le "$RESTART_GRACE" ]
 }
 
 # The shell is launched by the com.apple.SpringBoard job, so its pid is the
-# job's pid. "launchctl list" prints "PID<TAB>Status<TAB>Label"; "-" means the
-# job is not running right now.
+# job's pid. "launchctl list" prints "PID<TAB>Status<TAB>Label"; a "-" pid
+# means the job is not running. No awk on this image, so parse with sed.
 sb_pid() {
-	launchctl list 2>/dev/null |
-		awk -v want="$LABEL" '$NF == want { print $1; exit }'
+	launchctl list 2>/dev/null | grep "$LABEL" 2>/dev/null |
+		sed -n 's/^\([0-9][0-9]*\)[[:space:]].*/\1/p'
 }
 
 # True only when the SpringBoard job on disk is the Stage 2 one and Stage 2 is
@@ -71,10 +106,10 @@ stage2_active() {
 	if [ ! -e "$SHELL_JOB" ] || [ ! -e "$STOCK_JOB" ]; then
 		return 1
 	fi
+	# cmp may be missing on a stripped build; the launcher path is enough.
 	if cmp -s "$SHELL_JOB" "$STOCK_JOB" 2>/dev/null; then
 		return 0
 	fi
-	# cmp may be missing on a stripped build; the launcher path is enough.
 	grep -q 'classicos-shell' "$STOCK_JOB" 2>/dev/null
 }
 
@@ -105,12 +140,12 @@ fail_safe() {
 
 boot_phase() {
 	now=$(date +%s)
-	boot=$(boot_sec)
-	[ -n "$boot" ] || boot=$now
-	deadline=$((boot + BOOT_WINDOW))
+	BOOT_SEC=$(boot_sec)
+	[ -n "$BOOT_SEC" ] || BOOT_SEC=$now
+	cap=$((BOOT_SEC + BOOT_CAP))
 
-	if [ "$now" -ge "$deadline" ]; then
-		log "started $((now - boot))s after boot; health window already closed"
+	if [ "$now" -ge "$cap" ]; then
+		log "started $((now - BOOT_SEC))s after boot; health window already closed"
 		return 0
 	fi
 	if ! stage2_active; then
@@ -118,32 +153,25 @@ boot_phase() {
 		return 0
 	fi
 
-	# The shell runs as mobile and has to write the marker, so the state
+	# The shell runs as mobile and has to write the markers, so the state
 	# directory must belong to mobile even when root created it.
 	chown 501:501 "$D" 2>/dev/null || true
 	chmod 755 "$D" 2>/dev/null || true
 	echo 0 > "$EXITS" 2>/dev/null || true
-	: > "$MARK" 2>/dev/null || true
 
-	if [ -e "$HEALTHY" ]; then
-		if find "$HEALTHY" -newer "$MARK" >/dev/null 2>&1; then
-			log "shell already reported healthy this boot"
-			return 0
-		fi
-		if [ "$((now - boot))" -le 10 ]; then
-			rm -f "$HEALTHY"
-			log "discarded shell-healthy left over from a previous boot"
-		else
-			# Too late to tell a fresh marker from an old one without
-			# risking a false fallback; trust it.
-			log "shell-healthy predates the supervisor; treating shell as up"
-			return 0
-		fi
+	# A marker whose timestamp predates this boot is from a previous run.
+	if ! health_fresh; then
+		rm -f "$HEALTHY" "$HEARTBEAT" 2>/dev/null || true
+	fi
+	if health_fresh; then
+		log "shell reported healthy this boot"
+		return 0
 	fi
 
-	log "waiting up to $((deadline - now))s for $HEALTHY"
+	log "waiting for $HEALTHY (job start + ${BOOT_WINDOW}s, boot cap ${BOOT_CAP}s)"
+	job_seen=
 	while :; do
-		if [ -e "$HEALTHY" ]; then
+		if health_fresh; then
 			log "shell is healthy"
 			return 0
 		fi
@@ -151,23 +179,47 @@ boot_phase() {
 			log "Stage 2 switched off while waiting; health check dropped"
 			return 0
 		fi
+
 		now=$(date +%s)
-		[ "$now" -ge "$deadline" ] && break
+		pid=$(sb_pid)
+		if [ -n "$pid" ]; then
+			if [ -z "$job_seen" ]; then
+				job_seen=$now
+				log "SpringBoard job is running (pid $pid); health deadline in ${BOOT_WINDOW}s"
+			fi
+			if [ "$((now - job_seen))" -ge "$BOOT_WINDOW" ]; then
+				log "shell never reported healthy within ${BOOT_WINDOW}s of the job starting"
+				fail_safe
+				return 0
+			fi
+		fi
+		if [ "$now" -ge "$cap" ]; then
+			log "shell never reported healthy within ${BOOT_CAP}s of boot"
+			fail_safe
+			return 0
+		fi
 		sleep 1
 	done
+}
 
-	log "shell never reported healthy within ${BOOT_WINDOW}s of boot"
-	fail_safe
+# The health marker must be at or after this boot. Five seconds of slack covers
+# clock changes during boot and the second-granularity timestamps.
+health_fresh() {
+	_h=$(epoch_of "$HEALTHY")
+	[ "$_h" -gt 0 ] || return 1
+	[ "$_h" -ge "$((BOOT_SEC - 5))" ]
 }
 
 monitor() {
 	last=
+	stable_since=
 	while :; do
 		if [ -e "$DISABLE" ] || [ -e "$HOLD" ]; then
 			log "Stage 2 is off; monitor stopping"
 			return 0
 		fi
 
+		now=$(date +%s)
 		pid=$(sb_pid)
 		case "$pid" in
 		''|'-')
@@ -175,18 +227,46 @@ monitor() {
 			;;
 		*)
 			if [ -n "$last" ] && [ "$pid" != "$last" ]; then
-				n=$(cat "$EXITS" 2>/dev/null) || n=0
-				case "$n" in ''|*[!0-9]*) n=0 ;; esac
-				n=$((n + 1))
-				echo "$n" > "$EXITS" 2>/dev/null || true
-				log "shell restarted (pid $last -> $pid), exit $n of $MAX_EXITS"
-				if [ "$n" -ge "$MAX_EXITS" ]; then
-					log "shell exited $n times"
-					fail_safe
-					return 0
+				if restart_recent; then
+					log "shell restarted on request (pid $last -> $pid)"
+				else
+					n=$(cat "$EXITS" 2>/dev/null) || n=0
+					case "$n" in ''|*[!0-9]*) n=0 ;; esac
+					n=$((n + 1))
+					echo "$n" > "$EXITS" 2>/dev/null || true
+					log "shell restarted unexpectedly (pid $last -> $pid), exit $n of $MAX_EXITS"
+					if [ "$n" -ge "$MAX_EXITS" ]; then
+						log "shell exited $n times; falling back"
+						fail_safe
+						return 0
+					fi
 				fi
+				stable_since=$now
+			fi
+			if [ -z "$last" ]; then
+				stable_since=$now
 			fi
 			last=$pid
+
+			# A live process with a stale heartbeat is a hung main thread.
+			alive=$(alive_epoch)
+			if [ "$alive" -gt 0 ] && [ "$((now - alive))" -gt "$HB_TIMEOUT" ]; then
+				log "shell heartbeat stale by $((now - alive))s (pid $pid); assuming a hang"
+				fail_safe
+				return 0
+			fi
+
+			# Only clear the restart count after a long healthy period, so a
+			# crash loop that briefly reaches 10s still accumulates.
+			if [ -n "$stable_since" ] && [ "$((now - stable_since))" -ge "$STABLE" ]; then
+				n=$(cat "$EXITS" 2>/dev/null) || n=0
+				case "$n" in ''|*[!0-9]*) n=0 ;; esac
+				if [ "$n" -gt 0 ]; then
+					echo 0 > "$EXITS" 2>/dev/null || true
+					log "shell stable for ${STABLE}s; restart counter cleared"
+				fi
+				stable_since=$now
+			fi
 			;;
 		esac
 		sleep "$POLL"
@@ -200,7 +280,7 @@ monitor() {
 standby() {
 	while :; do
 		sleep 30
-		if [ ! -e "$DISABLE" ]; then
+		if [ ! -e "$DISABLE" ] && [ ! -e "$HOLD" ]; then
 			log "disable flag cleared; resuming supervision"
 			echo 0 > "$EXITS" 2>/dev/null || true
 			monitor
@@ -214,11 +294,11 @@ chown 501:501 "$D" 2>/dev/null || true
 chmod 755 "$D" 2>/dev/null || true
 
 now=$(date +%s)
-boot=$(boot_sec)
-[ -n "$boot" ] || boot=$now
-log "supervisor starting (pid $$, boot +$((now - boot))s)"
-if [ "$(id -u)" != 0 ]; then
-	log "WARNING: not running as root; the fallback cannot restore SpringBoard"
+BOOT_SEC=$(boot_sec)
+[ -n "$BOOT_SEC" ] || BOOT_SEC=$now
+log "supervisor starting (pid $$, boot +$((now - BOOT_SEC))s)"
+if [ ! -w /usr/libexec ] || [ ! -w /System/Library/LaunchDaemons ]; then
+	log "WARNING: rootfs looks read-only; the fallback may not restore SpringBoard"
 fi
 
 boot_phase

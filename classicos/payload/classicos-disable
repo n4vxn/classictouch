@@ -1,9 +1,12 @@
 #!/bin/sh
 # Return the device to stock SpringBoard without uninstalling anything.
 set -e
-mkdir -p /var/mobile/Library/ClassicTouch
-echo 1 > /var/mobile/Library/ClassicTouch/disable
+D=/var/mobile/Library/ClassicTouch
+mkdir -p "$D"
+echo 1 > "$D/disable"
 echo 1 > /Library/ClassicTouch/stage2.hold
+# The restart that follows is deliberate; do not count it as a crash.
+date +%s > "$D/.restart-requested" 2>/dev/null || echo 0 > "$D/.restart-requested"
 sync
 killall ClassicTouch 2>/dev/null || true
 killall SpringBoard 2>/dev/null || true

@@ -3,6 +3,20 @@
 #define IPC_SHELL_DIR      @"/var/mobile/Library/ClassicTouch"
 #define IPC_SHELL_CRASHES  @"/var/mobile/Library/ClassicTouch/shell-crashes"
 #define IPC_SHELL_DISABLE  @"/var/mobile/Library/ClassicTouch/disable"
+#define IPC_SHELL_HEALTHY  @"/var/mobile/Library/ClassicTouch/shell-healthy"
+#define IPC_SHELL_HEARTBEAT @"/var/mobile/Library/ClassicTouch/shell-heartbeat"
+#define IPC_SHELL_RESTART  @"/var/mobile/Library/ClassicTouch/.restart-requested"
+
+// A legitimate enable/disable/package restart writes this window's epoch into
+// .restart-requested. Starts inside the window are intentional and must not be
+// counted as crashes (a deploy restarts the shell more than once in a row).
+#define IPC_RESTART_GRACE  60.0
+#define IPC_MAX_STARTS     3
+
+// The heartbeat has to tick from the main run loop so it stops when the UI
+// stops: a blocked main thread means UIKit is hung and the supervisor should
+// take over. Five seconds gives the supervisor plenty of samples.
+static NSTimer *gHeartbeatTimer = nil;
 
 @implementation IPCShellRecovery
 
@@ -12,13 +26,44 @@
         [fm createDirectoryAtPath:IPC_SHELL_DIR attributes:nil];
 }
 
++ (void)writeEpochToPath:(NSString *)path {
+    NSString *text = [NSString stringWithFormat:@"%ld",
+                      (long)[[NSDate date] timeIntervalSince1970]];
+    [text writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+}
+
 + (BOOL)recoveryRequested {
     return [[NSFileManager defaultManager] fileExistsAtPath:IPC_SHELL_DISABLE];
 }
 
++ (BOOL)restartWasRequested {
+    NSString *text = [NSString stringWithContentsOfFile:IPC_SHELL_RESTART
+                                               encoding:NSUTF8StringEncoding
+                                                  error:NULL];
+    if (![text length]) return NO;
+    double when = (double)[text longLongValue];
+    double now = [[NSDate date] timeIntervalSince1970];
+    if (when <= 0.0) return NO;
+    // Tolerate small clock adjustments while booting.
+    return (now - when) >= -5.0 && (now - when) <= IPC_RESTART_GRACE;
+}
+
 + (BOOL)recordStartup {
     [self ensureDirectory];
+    // A marker left over from an earlier process (or an earlier boot) must not
+    // make the supervisor believe this launch is already healthy.
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEALTHY error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEARTBEAT error:NULL];
+
+    BOOL intentional = [self restartWasRequested];
+    if (intentional) {
+        // classicos-enable/disable or the package postinst asked for this
+        // restart. Reset the counter so a deploy is never mistaken for a loop.
+        [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_CRASHES error:NULL];
+    }
+
     if ([self recoveryRequested]) return NO;
+    if (intentional) return YES;
 
     NSString *text = [NSString stringWithContentsOfFile:IPC_SHELL_CRASHES
                                                encoding:NSUTF8StringEncoding
@@ -29,7 +74,7 @@
         writeToFile:IPC_SHELL_CRASHES atomically:YES
            encoding:NSUTF8StringEncoding error:NULL];
 
-    if (count >= 2) {
+    if (count >= IPC_MAX_STARTS) {
         [@"1" writeToFile:IPC_SHELL_DISABLE atomically:YES
                  encoding:NSUTF8StringEncoding error:NULL];
         return NO;
@@ -39,6 +84,33 @@
 
 + (void)recordHealthy {
     [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_CRASHES error:NULL];
+    [self writeEpochToPath:IPC_SHELL_HEALTHY];
+    [self writeEpochToPath:IPC_SHELL_HEARTBEAT];
+    [self startHeartbeat];
+}
+
++ (void)startHeartbeat {
+    if (gHeartbeatTimer) return;
+    gHeartbeatTimer = [[NSTimer timerWithTimeInterval:5.0
+                                               target:self
+                                             selector:@selector(heartbeatTick:)
+                                             userInfo:nil
+                                              repeats:YES] retain];
+    // Common modes so the heartbeat keeps ticking while a scroll is being
+    // tracked; it still stops if the main run loop itself is blocked.
+    [[NSRunLoop currentRunLoop] addTimer:gHeartbeatTimer
+                                 forMode:NSRunLoopCommonModes];
+}
+
++ (void)heartbeatTick:(NSTimer *)timer {
+    (void)timer;
+    [self writeEpochToPath:IPC_SHELL_HEARTBEAT];
+}
+
++ (void)stopHeartbeat {
+    [gHeartbeatTimer invalidate];
+    [gHeartbeatTimer release];
+    gHeartbeatTimer = nil;
 }
 
 + (void)markCleanExit {
@@ -49,6 +121,9 @@
 // stock SpringBoard binary.
 + (void)requestStockFallback {
     [self ensureDirectory];
+    [self stopHeartbeat];
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEALTHY error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEARTBEAT error:NULL];
     [@"1" writeToFile:IPC_SHELL_DISABLE atomically:YES
              encoding:NSUTF8StringEncoding error:NULL];
 }

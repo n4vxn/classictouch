@@ -174,3 +174,56 @@ Record layout (base = record pointer):
    the `KeepAlive` loop.
 5. Do not advertise a Mach name that has no handler. Unhandled names are left
    out of `SpringBoard-shell.plist` so clients fail fast.
+
+## Root supervisor (`classicos-supervisor`)
+
+The crash counter alone cannot catch a shell whose main thread hangs while the
+process stays alive, and it originally false-triggered when a deploy restarted
+the shell twice inside 10 s. The supervisor daemon closes both gaps.
+
+| Piece | Behaviour |
+|---|---|
+| `com.n4vxn.classicos-supervisor.plist` | root LaunchDaemon, `RunAtLoad` + `KeepAlive` |
+| `shell-healthy` | `IPCShellRecovery` writes its epoch 10 s after the UI is up |
+| `shell-heartbeat` | rewritten every 5 s from the main `NSRunLoop` in common modes |
+| `.restart-requested` | epoch written by `classicos-enable`/`disable`/postinst |
+| `shell-exits` | unexpected PID changes with no recent restart request |
+
+Boot path: once the `com.apple.SpringBoard` job has a PID, the shell has
+`BOOT_WINDOW` (75 s) to write `shell-healthy`; a hard cap of 180 s from kernel
+boot also applies. A hang is a live PID whose heartbeat is older than
+`HB_TIMEOUT` (45 s). Either condition runs `fail_safe`: write `disable`, restore
+`/System/Library/LaunchDaemons/com.apple.SpringBoard.plist` from
+`SpringBoard.plist.stock`, and `launchctl unload/load` it. `classicos-enable`
+puts the Stage 2 job back.
+
+Intentional restarts inside `RESTART_GRACE` (60 s) are not counted by the
+supervisor or the app crash counter, so a package upgrade plus
+`classicos-enable` in one session cannot disable Stage 2. Unexpected restarts
+are counted, but the counter is cleared after `STABLE` (75 s) of health.
+
+Verified on the device: `SIGSTOP` on the shell produced a stale heartbeat at
+34 s, fail-safe restored stock SpringBoard, and `classicos-enable` restored the
+shell. A real reboot started the shell healthy at boot +33 s with no fallback.
+
+## iTunes sync and SpringBoardServices
+
+Host-side check with `libimobiledevice` while the shell owned the job:
+
+| Layer | Result |
+|---|---|
+| lockdown / pairing | `ideviceinfo` returns the full device record, `TrustedHostAttached: true` |
+| AFC (`com.apple.afc`) | read/write/delete of a test file under `/` succeeded |
+| legacy backup (`com.apple.mobilebackup`) | `idevicebackup` completed: 37 files, "Backup Successful" |
+| `com.apple.mobilebackup2` | unsupported by iOS 3.1.3 itself (service is iOS 4+), not a shell fault |
+
+The stock job also advertises `com.apple.springboard.services`,
+`com.apple.springboard.watchdogserver`, `com.apple.SBUserNotification`,
+`com.apple.springboard.remotenotifications` and `com.apple.smsserver`. The
+shell job deliberately does **not**: the system data-sync path does not use SBS,
+and advertising a Mach name with no implementing server would make clients hang
+instead of failing fast. Clients that do use SBS are stock UI apps
+(`Preferences`, `MobileMusicPlayer`, `Cydia`) and a few daemons
+(`dataaccessd`, `iapd`, `OTASyncAgent`), which are not part of the ClassicTouch
+flow. So SBS is intentionally out of scope; implementing it would be a separate
+MIG server, not a plist entry.

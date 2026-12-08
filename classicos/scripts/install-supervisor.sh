@@ -25,8 +25,8 @@ HOLD=/Library/ClassicTouch/stage2.hold
 STOCK_JOB=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
 STOCK_BAK=/Library/ClassicTouch/SpringBoard.plist.stock
 
-if [ "$(id -u)" != 0 ]; then
-	echo "install-supervisor: must run as root" >&2
+if [ ! -e /usr/libexec ]; then
+	echo "install-supervisor: /usr/libexec is missing" >&2
 	exit 1
 fi
 if [ ! -f "$SUP" ]; then
@@ -74,7 +74,8 @@ if [ ! -e "$STOCK_BAK" ]; then
 	echo "WARNING: $STOCK_BAK is missing; the supervisor can only fall back to the disable flag" >&2
 fi
 
-# Safe to (re)load mid-session: the 30s health window only applies at boot.
+# Safe to (re)load mid-session: the boot health window only applies at boot.
+date +%s > "$DATA/.restart-requested" 2>/dev/null || true
 launchctl load "$JOB_DEST"
 
 echo "ClassicOS supervisor installed:"

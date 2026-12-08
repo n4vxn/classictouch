@@ -2,10 +2,41 @@
 # Opt in to the ClassicOS Stage 2 shell. Kept separate from install so a bad
 # build can never activate itself on first boot.
 set -e
-rm -f /var/mobile/Library/ClassicTouch/disable
-rm -f /var/mobile/Library/ClassicTouch/shell-crashes
-rm -f /Library/ClassicTouch/stage2.hold
+
+D=/var/mobile/Library/ClassicTouch
+STOCK=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
+SHELL_JOB=/Library/ClassicTouch/SpringBoard-shell.plist
+STOCK_BAK=/Library/ClassicTouch/SpringBoard.plist.stock
+NEED_RELOAD=0
+
+mkdir -p "$D"
+
+# A fail-safe restores the real stock job. Put the Stage 2 job back so the
+# supervisor (and launchd) can start the launcher again, keeping the stock job
+# saved for the next fallback.
+if [ -e "$SHELL_JOB" ] && ! grep -q 'classicos-shell' "$STOCK" 2>/dev/null; then
+	if [ ! -e "$STOCK_BAK" ] && [ -e "$STOCK" ]; then
+		cp "$STOCK" "$STOCK_BAK" 2>/dev/null || true
+	fi
+	mount -uw / 2>/dev/null || true
+	cp "$SHELL_JOB" "$STOCK"
+	chmod 644 "$STOCK"
+	NEED_RELOAD=1
+fi
+
+rm -f "$D/disable" "$D/shell-crashes" "$D/shell-exits" \
+      /Library/ClassicTouch/stage2.hold
+# Tell the supervisor the coming restart is intentional, not a crash.
+date +%s > "$D/.restart-requested" 2>/dev/null || echo 0 > "$D/.restart-requested"
 sync
-killall ClassicTouch 2>/dev/null || true
-killall SpringBoard 2>/dev/null || true
+
+if [ "$NEED_RELOAD" = 1 ] || ! launchctl list 2>/dev/null | grep -q 'com.apple.SpringBoard'; then
+	# The job plist changed (or was unloaded): reload it once.
+	launchctl unload "$STOCK" 2>/dev/null || true
+	launchctl load "$STOCK" 2>/dev/null || true
+else
+	# Job is already the Stage 2 one; just bounce the running shell.
+	killall ClassicTouch 2>/dev/null || true
+	killall SpringBoard 2>/dev/null || true
+fi
 echo "ClassicOS shell enabled; SpringBoard will relaunch as ClassicTouch."
