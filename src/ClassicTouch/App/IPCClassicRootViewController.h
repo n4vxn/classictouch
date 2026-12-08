@@ -24,6 +24,7 @@
     IPCWheelControlView *_wheel;
     CGPoint _hidScrollLast;
     BOOL _hidScrollValid;
+    BOOL _hidScrollRing;
     float _hidScrollAccum;
     BOOL _hidDragMarked;
     CGPoint _hidDownPoint;

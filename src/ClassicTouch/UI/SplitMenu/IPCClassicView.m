@@ -355,9 +355,6 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
 
 - (void)transitionToScreen:(IPCMenuScreen *)screen resetScroll:(BOOL)reset direction:(NSInteger)direction {
     if (!screen) return;
-    // CA transitions do not commit reliably in the shell and leave the old
-    // page on screen until the next event. Switch immediately.
-    if (IPCClassicOSMode()) { [self setScreen:screen resetScroll:reset]; return; }
     if (!self.window || self.bounds.size.width < 1.0f) {
         [self setScreen:screen resetScroll:reset];
         return;
@@ -374,7 +371,7 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
 }
 
 - (void)showNowPlayingAnimated:(BOOL)animated {
-    if (!animated || _nowPlaying || IPCClassicOSMode()) { self.nowPlaying = YES; return; }
+    if (!animated || _nowPlaying) { self.nowPlaying = YES; return; }
     CATransition *fade = [CATransition animation];
     fade.type = kCATransitionFade;
     fade.duration = 0.30;
@@ -384,7 +381,7 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
 }
 
 - (void)hideNowPlayingAnimated:(BOOL)animated {
-    if (!animated || !_nowPlaying || IPCClassicOSMode()) { self.nowPlaying = NO; return; }
+    if (!animated || !_nowPlaying) { self.nowPlaying = NO; return; }
     CATransition *fade = [CATransition animation];
     fade.type = kCATransitionFade;
     fade.duration = 0.25;
@@ -405,8 +402,6 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
     [_cfAlbumView setItems:items];
     [_cfAlbumView setCurrentItem:_item];
 
-    CAGradientLayer *g = nil; (void)g;
-    if (IPCClassicOSMode()) { _cfAlbumView.hidden = NO; return; }
     [UIView beginAnimations:@"coverFlowAlbumIn" context:NULL];
     [UIView setAnimationDuration:0.50];
     [UIView setAnimationCurve:UIViewAnimationCurveEaseInOut];
@@ -414,11 +409,11 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
                            forView:self cache:YES];
     _cfAlbumView.hidden = NO;
     [UIView commitAnimations];
+    [CATransaction flush];
 }
 
 - (void)closeCoverFlowAlbum {
     if (!_cfAlbumView || _cfAlbumView.hidden) return;
-    if (IPCClassicOSMode()) { _cfAlbumView.hidden = YES; return; }
     [UIView beginAnimations:@"coverFlowAlbumOut" context:NULL];
     [UIView setAnimationDuration:0.50];
     [UIView setAnimationCurve:UIViewAnimationCurveEaseInOut];
@@ -426,6 +421,7 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
                            forView:self cache:YES];
     _cfAlbumView.hidden = YES;
     [UIView commitAnimations];
+    [CATransaction flush];
 }
 
 - (void)moveCoverFlowAlbumSelectionBy:(NSInteger)delta {

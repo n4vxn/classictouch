@@ -86,6 +86,10 @@ typedef enum {
 // Direct HID input for the shell. These bypass UIKit's deferred touch queue.
 - (IPCWheelZone)zoneForHIDPoint:(CGPoint)windowPoint;
 - (void)showHIDPressAtPoint:(CGPoint)windowPoint;
+// Wheel geometry in this view's coordinates. The shell uses the centre and
+// radius to normalise rotation so the same finger travel scrolls the same
+// amount near the inner or outer edge of the ring.
+- (CGRect)wheelRect;
 - (void)tapHIDAtPoint:(CGPoint)windowPoint;
 - (void)clearHIDPress;
 

@@ -261,12 +261,12 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
                           [NSNumber numberWithInt:phase], @"phase", nil];
     [[NSNotificationCenter defaultCenter] postNotificationName:IPCHIDTouchNotification
                                                         object:nil userInfo:info];
-    // Down/up must appear immediately. Moves are throttled to ~20 fps: a fast
+    // Down/up must appear immediately. Moves are throttled to ~30 fps: a fast
     // wheel spin otherwise forces a full Classic canvas redraw per HID sample
     // and the main thread falls behind the finger.
     static CFAbsoluteTime lastMoveFlush = 0.0;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (phase != 6 || (now - lastMoveFlush) >= 0.05) {
+    if (phase != 6 || (now - lastMoveFlush) >= 0.033) {
         [CATransaction flush];
         if (phase == 6) lastMoveFlush = now;
     }
@@ -297,9 +297,10 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
         if (_hidPostValid) {
             CGFloat dx = x - _lastHIDPost.x;
             CGFloat dy = y - _lastHIDPost.y;
-            // A few pixels is enough to be a real move; the main loop coalesces
-            // any that pile up. A large dead-zone made small turns feel dead.
-            if (sqrtf(dx * dx + dy * dy) < 4.0f) return;
+            // A couple of pixels is enough to be a real move; the main loop
+            // coalesces any that pile up. A large dead-zone made small turns
+            // feel dead, especially right after the finger lands.
+            if (sqrtf(dx * dx + dy * dy) < 2.0f) return;
         }
         _lastHIDPost = CGPointMake(x, y);
         _hidPostValid = YES;

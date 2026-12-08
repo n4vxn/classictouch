@@ -774,7 +774,12 @@ static NSString *IPCSongCountString(NSInteger n) {
         _hidDownPoint = p;
         _hidHadMove = NO;
         _hidScrollLast = p;
-        _hidScrollValid = YES;
+        // Only a touch that starts on the wheel can tap/scroll. A touch that
+        // starts on the centre button may tap Select but must not rotate.
+        IPCWheelZone downZone = [_wheel zoneForHIDPoint:p];
+        _hidScrollValid = (downZone != IPCWheelZoneNone);
+        _hidScrollRing = (downZone != IPCWheelZoneNone &&
+                          downZone != IPCWheelZoneSelect);
         _hidScrollAccum = 0.0f;
         _hidDragMarked = NO;
         [_wheel showHIDPressAtPoint:p];
@@ -784,19 +789,21 @@ static NSString *IPCSongCountString(NSInteger n) {
         if (_hidScrollValid && !_hidHadMove) [_wheel tapHIDAtPoint:p];
         else [_wheel clearHIDPress];
         _hidScrollValid = NO;
+        _hidScrollRing = NO;
         _hidScrollAccum = 0.0f;
         return;
     }
-    if (phase != 6 || !_hidScrollValid || !_wheel) return;
+    if (phase != 6 || !_hidScrollRing || !_wheel) return;
 
+    CGRect wr = [_wheel wheelRect];
     CGPoint center = [_wheel convertPoint:
-        CGPointMake(_wheel.bounds.size.width * 0.5f,
-                    _wheel.bounds.size.height * 0.5f) toView:nil];
+        CGPointMake(CGRectGetMidX(wr), CGRectGetMidY(wr)) toView:nil];
+    float wheelRadius = wr.size.width * 0.5f;
 
-    // Only the ring scrolls. Touches on the centre button (Select) or outside
-    // the wheel are not rotation; near the centre atan2 also jumps wildly.
+    // The centre button is not a scroll surface. Once a ring drag has started,
+    // drifting slightly outside the ring keeps scrolling instead of sticking.
     IPCWheelZone zone = [_wheel zoneForHIDPoint:p];
-    if (zone == IPCWheelZoneNone || zone == IPCWheelZoneSelect) {
+    if (zone == IPCWheelZoneSelect) {
         _hidScrollLast = p;
         return;
     }
@@ -817,21 +824,25 @@ static NSString *IPCSongCountString(NSInteger n) {
     if (delta < -(float)M_PI) delta += 2.0f * (float)M_PI;
     _hidScrollLast = p;
 
-    // Drop residual bias immediately when the drag reverses direction.
-    if ((_hidScrollAccum > 0.0f && delta < 0.0f) ||
-        (_hidScrollAccum < 0.0f && delta > 0.0f)) {
-        _hidScrollAccum = 0.0f;
-    }
-    _hidScrollAccum += delta;
+    // Normalise by the radius the finger is tracing. Without this the same
+    // movement is fast near the centre and slow near the rim, which users feel
+    // as "sometimes it goes too much, sometimes not". Mid-ring = 0.68 * R.
+    float ref = wheelRadius * 0.68f;
+    if (ref < 1.0f) ref = 1.0f;
+    float radius = hypotf(p.x - center.x, p.y - center.y);
+    float norm = radius / ref;
+    if (norm < 0.75f) norm = 0.75f;
+    if (norm > 1.25f) norm = 1.25f;
+    _hidScrollAccum += delta * norm;
 
-    // Detent size follows the on-device Click Wheel Sensitivity setting. The
-    // HID path is angular, so this is the only place sensitivity applies now.
+    // Detent size follows the on-device Click Wheel Sensitivity setting. With
+    // radius normalisation this is roughly 26-43 px of finger travel per row.
     float kDetent;
     switch (_wheel.sensitivity) {
-        case IPCWheelSensitivityVeryLow: kDetent = 0.60f; break;
-        case IPCWheelSensitivityLow:     kDetent = 0.52f; break;
-        case IPCWheelSensitivityHigh:    kDetent = 0.38f; break;
-        default:                         kDetent = 0.45f; break;
+        case IPCWheelSensitivityVeryLow: kDetent = 0.72f; break;
+        case IPCWheelSensitivityLow:     kDetent = 0.64f; break;
+        case IPCWheelSensitivityHigh:    kDetent = 0.48f; break;
+        default:                         kDetent = 0.56f; break;
     }
     while (_hidScrollAccum >= kDetent) {
         _hidHadMove = YES;
@@ -911,7 +922,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 #pragma mark - IPCWheelControlDelegate
 
 - (void)wheelDidRotateForward:(IPCWheelControlView *)wheel {
-    if (IPCHIDDebugEnabled()) IPCLibraryLog(@"root: rotate forward");
+    if (IPCHIDTraceEnabled()) IPCLibraryLog(@"root: rotate forward");
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];
@@ -926,7 +937,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)wheelDidRotateBackward:(IPCWheelControlView *)wheel {
-    if (IPCHIDDebugEnabled()) IPCLibraryLog(@"root: rotate backward");
+    if (IPCHIDTraceEnabled()) IPCLibraryLog(@"root: rotate backward");
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:-1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];

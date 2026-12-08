@@ -26,8 +26,12 @@ extern CFArrayRef IOHIDEventGetChildren(IOHIDEventRef event);
 #define kIPCHIDEventDigitizer  11
 
 // Keyboard/digitizer field selectors observed in SpringBoard.
-#define kIPCHIDFieldKeyboardUsage      0x30000
-#define kIPCHIDFieldKeyboardUsagePage  0x30001
+// Empirically on 3.1.3, 0x30000 carries the usage page (0x0C) and 0x30001
+// carries the usage (0x40 menu / 0x30 power / 0xE9/0xEA volume). The earlier
+// layout had these reversed, which made every hardware button look like a
+// non-consumer event and get dropped.
+#define kIPCHIDFieldKeyboardUsagePage  0x30000
+#define kIPCHIDFieldKeyboardUsage      0x30001
 #define kIPCHIDFieldKeyboardDown       0x30002
 #define kIPCHIDFieldDigitizerX         0xB0000
 #define kIPCHIDFieldDigitizerY         0xB0001
@@ -51,6 +55,16 @@ extern BOOL IPCDebugEnabled(void);
 
 BOOL IPCHIDDebugEnabled(void) {
     return IPCDebugEnabled();
+}
+
+BOOL IPCHIDTraceEnabled(void) {
+    static int enabled = -1;
+    if (enabled < 0) {
+        NSFileManager *fm = [NSFileManager defaultManager];
+        enabled = ([fm fileExistsAtPath:@"/var/mobile/Library/ClassicTouch/hid-trace"] ||
+                   [fm fileExistsAtPath:@"/Library/ClassicTouch/hid-trace"]);
+    }
+    return enabled != 0;
 }
 
 static IPCHIDSystem *gHIDSystem = nil;
@@ -191,12 +205,12 @@ static void *IPCHIDThreadMain(void *ctx) {
             x = (float)IOHIDEventGetIntegerValue(finger, kIPCHIDFieldDigitizerX);
             y = (float)IOHIDEventGetIntegerValue(finger, kIPCHIDFieldDigitizerY);
         }
-        if (IPCHIDDebugEnabled()) {
+        if (IPCHIDTraceEnabled()) {
             IPCLibraryLog([NSString stringWithFormat:@"hid: coords parent=%.4f,%.4f child=%.4f,%.4f",
                            px, py, x, y]);
         }
         static BOOL dumped = NO;
-        if (!dumped && count > 0 && IPCHIDDebugEnabled()) {
+        if (!dumped && count > 0 && IPCHIDTraceEnabled()) {
             dumped = YES;
             NSMutableString *pf = [NSMutableString string];
             NSMutableString *cf = [NSMutableString string];
@@ -236,7 +250,7 @@ static void *IPCHIDThreadMain(void *ctx) {
             phase = 1;
             _fingerDown = NO;
         }
-        if (IPCHIDDebugEnabled()) {
+        if (IPCHIDTraceEnabled()) {
             IPCLibraryLog([NSString stringWithFormat:@"hid: digitizer n=%d x=%.1f y=%.1f phase=%d",
                            (int)count, x, y, phase]);
         }

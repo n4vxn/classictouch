@@ -127,7 +127,7 @@ HID keyboard events (type 3) use Consumer page `0x0C`:
 | `0x21` | headset |
 | `0x2E` | ringer |
 
-Fields: `0x30000` usage, `0x30001` usage page, `0x30002` down flag.
+Fields: `0x30000` usage page (`0x0C`), `0x30001` usage (`0x40` menu, `0x30` power, `0xE9`/`0xEA` volume), `0x30002` down flag. (The page/usage selectors are the opposite of the earlier note; this was confirmed from the device log.)
 Hold timing is SpringBoard's own `NSTimer` (menu 2.0 s, lock 2.5 s); it is not
 encoded in the event.
 
@@ -220,9 +220,14 @@ not used. Tunables live in `IPCClassicRootViewController.m`:
   always for down/up. `setPreviewType:` no longer forces a synchronous
   full-canvas draw when the type is unchanged, which was the main per-detent
   cost.
-- **Logging:** raw per-event HID logging is off. Create
-  `/var/mobile/Library/ClassicTouch/hid-debug` to trace coordinates, phases and
-  rotations; delete it to return to normal.
+- **Logging:** general debug (startup, library, keyboard/button events) is off
+  by default. Create `/var/mobile/Library/ClassicTouch/debug` to enable it.
+  Raw per-sample digitizer tracing is separate and much heavier: create
+  `/var/mobile/Library/ClassicTouch/hid-trace` only when reverse-engineering.
+- **Transitions:** page push, Now Playing fades, Cover Flow album flip and the
+  preview art crossfade/pan are enabled in shell mode. The earlier
+  `IPCClassicOSMode()` short-circuits were removed once the HID bridge made
+  `CATransaction` commits reliable.
 
 ## iTunes sync and SpringBoardServices
 

@@ -807,7 +807,7 @@ static void IPCDrawPlayPauseIcon(CGContextRef ctx, CGRect rect) {
     [self cancelMenuLongPress];
 
     IPCWheelZone zone = _activePressZone;
-    [self clearPressEffectAnimated:IPCClassicOSMode() ? NO : YES];
+    [self clearPressEffectAnimated:YES];
     [CATransaction flush];
 
     if (_longPressFired) {
