@@ -340,19 +340,6 @@ static NSString *IPCSongCountString(NSInteger n) {
     r = [IPCMenuRow row:@"Songs" action:IPCMenuActionPush];
     r.chevron = YES; r.nextScreen = [self buildSongsScreen:@"Songs" items:_audio.songs];
     [s add:r];
-    r = [IPCMenuRow row:@"Genres" action:IPCMenuActionPush];
-    r.chevron = YES; r.nextScreen = [self buildEmptyScreen:@"Genres" text:@"No Genres"];
-    [s add:r];
-    r = [IPCMenuRow row:@"Search" action:IPCMenuActionPush];
-    r.chevron = YES; r.nextScreen = [self buildEmptyScreen:@"Search" text:@"Search on device"];
-    [s add:r];
-    return s;
-}
-
-- (IPCMenuScreen *)buildEmptyScreen:(NSString *)title text:(NSString *)text {
-    IPCMenuScreen *s = [IPCMenuScreen screen:title];
-    s.fullWidth = YES;
-    [s add:[IPCMenuRow row:text action:IPCMenuActionNone]];
     return s;
 }
 
@@ -560,7 +547,6 @@ static NSString *IPCSongCountString(NSInteger n) {
     s.fullWidth = YES;
     IPCMenuRow *r;
     r = [IPCMenuRow row:@"About" action:IPCMenuActionAbout]; r.chevron = YES; [s add:r];
-    r = [IPCMenuRow row:@"Language" subtitle:@"English" action:IPCMenuActionNone chevron:YES]; [s add:r];
     r = [IPCMenuRow row:@"Cover Flow" subtitle:[st coverFlowTitle] action:IPCMenuActionCycleCoverFlow chevron:YES]; [s add:r];
     r = [IPCMenuRow row:@"Click Wheel Size" subtitle:[st wheelSizeTitle] action:IPCMenuActionWheelSize chevron:YES]; [s add:r];
     r = [IPCMenuRow row:@"Click Wheel Sensitivity" subtitle:[st wheelSensitivityTitle] action:IPCMenuActionWheelSensitivity chevron:YES]; [s add:r];

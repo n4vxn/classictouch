@@ -50,20 +50,23 @@ static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
 }
 
 static void repl_handleEventWithNew(id self, SEL _cmd, id event, id newEvent) {
-    int type = event ? GSEventGetType((GSEventRef)event) : -1;
-    IPCLibraryLog([NSString stringWithFormat:@"tweak: event type=%d", type]);
-    if (event && (type == 0 || type == 1 || type == 2)) {
-        unsigned char *rec = (unsigned char *)event + 8;
-        NSMutableString *hex = [NSMutableString string];
-        int i;
-        for (i = 0; i < 0x70; i++) [hex appendFormat:@"%02x", rec[i]];
-        IPCLibraryLog([NSString stringWithFormat:@"tweak: raw type=%d %@", type, hex]);
+    if (IPCDebugEnabled()) {
+        int type = event ? GSEventGetType((GSEventRef)event) : -1;
+        IPCLibraryLog([NSString stringWithFormat:@"tweak: event type=%d", type]);
+        if (event && (type == 0 || type == 1 || type == 2)) {
+            unsigned char *rec = (unsigned char *)event + 8;
+            NSMutableString *hex = [NSMutableString string];
+            int i;
+            for (i = 0; i < 0x70; i++) [hex appendFormat:@"%02x", rec[i]];
+            IPCLibraryLog([NSString stringWithFormat:@"tweak: raw type=%d %@", type, hex]);
+        }
     }
     if (orig_handleEventWithNew) ((void (*)(id, SEL, id, id))orig_handleEventWithNew)(self, _cmd, event, newEvent);
 }
 
 static void repl_menuButtonUp(id self, SEL _cmd, id event) {
-    IPCLibraryLog([NSString stringWithFormat:@"tweak: menuButtonUp overlay=%d", [[IPCTweak shared] isOverlayInstalled]]);
+    if (IPCDebugEnabled())
+        IPCLibraryLog([NSString stringWithFormat:@"tweak: menuButtonUp overlay=%d", [[IPCTweak shared] isOverlayInstalled]]);
     IPCTweak *tweak = [IPCTweak shared];
     if ([tweak isOverlayInstalled]) {
         if (![tweak menuHeld]) [tweak hardwareMenuTap];

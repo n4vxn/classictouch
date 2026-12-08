@@ -2,13 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>Enabled</key>
-    <true/>
-    <key>ClassicOS</key>
-    <true/>
-    <key>InputMode</key>
-    <string>touch</string>
-    <key>ClickSound</key>
-    <true/>
+	<key>Enabled</key>
+	<true/>
+	<key>ClassicOS</key>
+	<true/>
+	<key>InputMode</key>
+	<string>touch</string>
+	<key>ClickSound</key>
+	<true/>
+	<key>ipc.wheelSize</key>
+	<integer>1</integer>
+	<key>ipc.wheelSensitivity</key>
+	<integer>3</integer>
+	<key>ipc.coverFlow</key>
+	<integer>0</integer>
+	<key>ipc.clickSound</key>
+	<true/>
+	<key>ipc.vibrate</key>
+	<true/>
+	<key>ipc.split</key>
+	<true/>
 </dict>
 </plist>

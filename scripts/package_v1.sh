@@ -46,11 +46,11 @@ Package: $PKG
 Name: ClassicTouch
 Version: $VERSION
 Architecture: iphoneos-arm
-Description: ClassicTouch - native iPod Classic-style UI for iPod touch.
-Maintainer: local
-Author: local
+Description: ClassicTouch - native iPod Classic-style UI for iPod touch 1G on iPhone OS 3.1.3.
+Maintainer: n4vxn
+Author: n4vxn
 Section: Tweaks
-Depends: mobilesubstrate, firmware (>= 3.0)
+Depends: mobilesubstrate, firmware (>= 3.1)
 EOF
 
 cat > work/deb/postinst <<'EOF'

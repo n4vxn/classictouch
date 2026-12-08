@@ -46,11 +46,11 @@ extern CFArrayRef IOHIDEventGetChildren(IOHIDEventRef event);
 NSString *const IPCHIDTouchNotification = @"IPCHIDTouchNotification";
 volatile BOOL IPCHIDDragActive = NO;
 
+// The single debug flag lives in IPCMediaLibrary (it also gates IPCLibraryLog).
+extern BOOL IPCDebugEnabled(void);
+
 BOOL IPCHIDDebugEnabled(void) {
-    static int enabled = -1;
-    if (enabled < 0)
-        enabled = (access("/var/mobile/Library/ClassicTouch/hid-debug", F_OK) == 0);
-    return enabled != 0;
+    return IPCDebugEnabled();
 }
 
 static IPCHIDSystem *gHIDSystem = nil;

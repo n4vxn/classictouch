@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 
-// Temporary on-device diagnostic; writes to /tmp/classictouch-library.log.
+// On-device diagnostics. Writes to /tmp/classictouch-library.log only when the
+// release debug flag exists (/var/mobile/Library/ClassicTouch/debug).
 void IPCLibraryLog(NSString *message);
 
 @interface IPCMediaLibrary : NSObject

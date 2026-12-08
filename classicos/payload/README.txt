@@ -1,0 +1,44 @@
+ClassicOS Stage 2 (tech preview)
+===============================
+
+This package installs the ClassicTouch shell so it can replace stock
+SpringBoard on an iPod touch 1G running iPhone OS 3.1.3 (build 7E18).
+
+It is installed DISABLED on purpose. Stock SpringBoard keeps running until you
+opt in, so a bad install never leaves the device without a UI.
+
+Activate the shell
+------------------
+Over SSH (OpenSSH must be installed):
+
+    /usr/libexec/classicos-enable
+
+The device relaunches into ClassicTouch. If the shell fails to become healthy,
+the supervisor automatically switches back to stock SpringBoard.
+
+Return to stock SpringBoard
+---------------------------
+    /usr/libexec/classicos-disable
+
+Remove the package
+------------------
+    dpkg -r com.n4vxn.classicos
+
+The stock SpringBoard binary and its launchd job are kept as the recovery path.
+"/usr/libexec/classicos-disable" is always safe to run, even with no shell
+running.
+
+Troubleshooting
+---------------
+- If the device boots to stock SpringBoard after an update, run
+  "/usr/libexec/classicos-enable" again.
+- A failed shell writes /var/mobile/Library/ClassicTouch/disable. Remove that
+  file (or run classicos-enable) after fixing the cause.
+- Logs: /var/mobile/Library/ClassicTouch/supervisor.log
+- Verbose app logging is off by default. Create
+  /var/mobile/Library/ClassicTouch/debug and relaunch to enable it.
+
+Supported target
+----------------
+iPod touch 1G (iPod1,1), iPhone OS 3.1.3. The iOS 4/6 backend is not finished,
+so do not install this on other models or firmware versions yet.

@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: all app assets deb classicos classicos-verify clean
+.PHONY: all app assets deb deb-shell classicos classicos-verify clean
 
 all: app
 
@@ -12,6 +12,9 @@ assets:
 
 deb: app
 	./scripts/package_v1.sh
+
+deb-shell: app
+	./scripts/package_shell.sh
 
 classicos:
 	./classicos/scripts/build_classicos.sh

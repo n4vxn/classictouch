@@ -40,8 +40,13 @@ cp classicos/payload/classicos-disable "$ROOT/usr/libexec/"
 cp classicos/payload/classicos-supervisor "$ROOT/usr/libexec/"
 cp classicos/payload/com.n4vxn.classicos-supervisor.plist \
    "$ROOT/Library/LaunchDaemons/"
-cp build/classicos/strip-apps-static.sh "$ROOT/Library/ClassicTouch/"
-cp build/classicos/restore-apps-static.sh "$ROOT/Library/ClassicTouch/"
+cp classicos/payload/strip-apps-static.sh "$ROOT/Library/ClassicTouch/"
+cp classicos/payload/restore-apps-static.sh "$ROOT/Library/ClassicTouch/"
+cp classicos/payload/README.txt "$ROOT/Library/ClassicTouch/"
+# Shipped as a template; postinst only copies it when no preferences exist so
+# an existing ClassicTouch install keeps its settings.
+cp classicos/payload/com.n4vxn.classictouch.plist \
+   "$ROOT/Library/ClassicTouch/com.n4vxn.classictouch.default.plist"
 touch "$ROOT/Library/ClassicTouch/classicos"
 
 chmod 755 "$ROOT/usr/libexec/classicos-shell" \
@@ -52,6 +57,8 @@ chmod 755 "$ROOT/usr/libexec/classicos-shell" \
           "$ROOT/Library/ClassicTouch/restore-apps-static.sh"
 chmod 644 "$ROOT/Library/ClassicTouch/SpringBoard-shell.plist" \
           "$ROOT/Library/ClassicTouch/classicos" \
+          "$ROOT/Library/ClassicTouch/README.txt" \
+          "$ROOT/Library/ClassicTouch/com.n4vxn.classictouch.default.plist" \
           "$ROOT/Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist"
 
 cat > "$ROOT/DEBIAN/control" <<EOF
@@ -59,11 +66,11 @@ Package: $PKG
 Name: ClassicOS
 Version: $VERSION
 Architecture: iphoneos-arm
-Description: ClassicOS Stage 2 shell - ClassicTouch replaces SpringBoard, with stock SpringBoard kept as the recovery path.
+Description: ClassicOS Stage 2 shell - ClassicTouch replaces SpringBoard, with stock SpringBoard kept as the recovery path. Targets iPod touch 1G on iPhone OS 3.1.3. Installed disabled; run /usr/libexec/classicos-enable over SSH to activate.
 Maintainer: n4vxn
 Author: n4vxn
 Section: System
-Depends: firmware (>= 3.0)
+Depends: firmware (>= 3.1), firmware (<< 4.0)
 EOF
 
 cat > "$ROOT/DEBIAN/postinst" <<'EOF'
@@ -86,8 +93,14 @@ cp /Library/ClassicTouch/SpringBoard-shell.plist "$STOCK"
 chmod 644 "$STOCK"
 chmod 755 /usr/libexec/classicos-shell /usr/libexec/classicos-supervisor
 chmod 644 /Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist
-chown 501:501 /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist 2>/dev/null || true
-chmod 600 /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist
+mkdir -p /var/mobile/Library/Preferences
+PREFS=/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist
+# Ship working defaults, but never overwrite an existing ClassicTouch install.
+if [ ! -e "$PREFS" ] && [ -e /Library/ClassicTouch/com.n4vxn.classictouch.default.plist ]; then
+  cp /Library/ClassicTouch/com.n4vxn.classictouch.default.plist "$PREFS"
+fi
+chown 501:501 "$PREFS" 2>/dev/null || true
+chmod 600 "$PREFS" 2>/dev/null || true
 # Avoid a second overlay UI when the safe ClassicTouch package is also present.
 # Disable both halves of the Stage 1 overlay so MobileSubstrate cannot inject
 # it into the shell process (it caused duplicate ObjC classes and a freeze).
@@ -115,6 +128,11 @@ SUPERVISOR=/Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist
 launchctl unload "$SUPERVISOR" 2>/dev/null || true
 launchctl load "$SUPERVISOR" 2>/dev/null || true
 echo "ClassicOS Stage 2 shell installed. Stock SpringBoard remains at $BACKUP."
+echo ""
+echo "Stage 2 is installed but NOT active yet (safe default)."
+echo "Activate over SSH:  /usr/libexec/classicos-enable"
+echo "Return to stock:    /usr/libexec/classicos-disable"
+echo "Details:            /Library/ClassicTouch/README.txt"
 exit 0
 EOF
 
@@ -149,6 +167,8 @@ if [ "$1" != "remove" ] && [ "$1" != "purge" ]; then exit 0; fi
 rm -f /Library/ClassicTouch/SpringBoard-shell.plist \
       /Library/ClassicTouch/strip-apps-static.sh \
       /Library/ClassicTouch/restore-apps-static.sh \
+      /Library/ClassicTouch/README.txt \
+      /Library/ClassicTouch/com.n4vxn.classictouch.default.plist \
       /Library/ClassicTouch/classicos \
       /Library/ClassicTouch/SpringBoard.plist.stock \
       /Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist

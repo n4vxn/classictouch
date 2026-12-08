@@ -9,6 +9,36 @@ SHELL_JOB=/Library/ClassicTouch/SpringBoard-shell.plist
 STOCK_BAK=/Library/ClassicTouch/SpringBoard.plist.stock
 NEED_RELOAD=0
 
+# This build drives the 3.1.3 SpringBoard host; the iOS 4/6 backend is still a
+# stub. Refuse an accidental activation on other hardware/firmware but keep an
+# explicit override for testers.
+FORCE=0
+[ "${1:-}" = "--force" ] && FORCE=1
+MODEL=$(sysctl -n hw.machine 2>/dev/null)
+[ -n "$MODEL" ] || MODEL=$(sysctl -n hw.model 2>/dev/null)
+VER=$(grep -A1 '<key>ProductVersion</key>' \
+        /System/Library/CoreServices/SystemVersion.plist 2>/dev/null |
+      sed -n 's/.*<string>\([^<]*\)<\/string>.*/\1/p' | sed -n '1p')
+UNSUPPORTED=""
+# iPod touch 1G reports either iPod1,1 or the N45AP board identifier. Only
+# block when the reported product is clearly a different device; unknown
+# strings are allowed so a harmless variant is not locked out.
+case "$MODEL" in
+	''|iPod1,1|N45AP|*N45*) ;;
+	iPod[2-9],*|iPhone*|iPad*) UNSUPPORTED="hardware $MODEL" ;;
+	*) ;;
+esac
+case "$VER" in
+	''|3.*) ;;
+	*) UNSUPPORTED="${UNSUPPORTED:+$UNSUPPORTED, }iOS $VER" ;;
+esac
+if [ -n "$UNSUPPORTED" ] && [ "$FORCE" != 1 ]; then
+	echo "ClassicOS Stage 2 currently supports iPod touch 1G (iPod1,1) on iPhone OS 3.1.3."
+	echo "Detected: $UNSUPPORTED."
+	echo "Run 'classicos-enable --force' to try anyway."
+	exit 1
+fi
+
 mkdir -p "$D"
 
 # A fail-safe restores the real stock job. Put the Stage 2 job back so the

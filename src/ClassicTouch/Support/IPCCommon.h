@@ -35,6 +35,11 @@ extern NSString *const IPCTweakShowNotification;
 extern NSString *const IPCTweakHideNotification;
 extern volatile BOOL IPCHIDDragActive;
 
+// Verbose diagnostics are off by default for release builds. Create this file
+// on the device to enable library, event and rotation tracing:
+//   /var/mobile/Library/ClassicTouch/debug
+BOOL IPCDebugEnabled(void);
+
 // A restored ClassicOS image drops this marker. It lets the SpringBoard host
 // change exit behaviour without compiling a second tweak.
 static inline BOOL IPCClassicOSMode(void) {

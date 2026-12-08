@@ -11,6 +11,7 @@
 @end
 
 static void IPCLibLog(NSString *message) {
+    if (!IPCDebugEnabled()) return;
     NSString *path = @"/tmp/classictouch-library.log";
     NSString *line = [message stringByAppendingString:@"\n"];
     NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
@@ -21,6 +22,18 @@ static void IPCLibLog(NSString *message) {
         [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
         [fh closeFile];
     }
+}
+
+BOOL IPCDebugEnabled(void) {
+    static int enabled = -1;
+    if (enabled < 0) {
+        NSFileManager *fm = [NSFileManager defaultManager];
+        enabled = ([fm fileExistsAtPath:@"/var/mobile/Library/ClassicTouch/debug"] ||
+                   [fm fileExistsAtPath:@"/var/mobile/Library/ClassicTouch/hid-debug"] ||
+                   [fm fileExistsAtPath:@"/Library/ClassicTouch/debug"] ||
+                   [fm fileExistsAtPath:@"/Library/ClassicTouch/hid-debug"]);
+    }
+    return enabled != 0;
 }
 
 void IPCLibraryLog(NSString *message) { IPCLibLog(message); }
