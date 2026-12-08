@@ -3,6 +3,9 @@
 
 @class IPCMenuScreen;
 
+// Scales an embedded artwork image to a maximum dimension (points).
+UIImage *IPCDownscaleImage(UIImage *src, CGFloat maxDim);
+
 typedef enum {
     IPCMenuRowStyleMenu = 0,    // 24 px: title + optional right value + chevron
     IPCMenuRowStylePlaylist,    // 44 px: title + count, no artwork

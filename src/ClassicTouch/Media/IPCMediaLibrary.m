@@ -6,6 +6,7 @@
 
 @interface IPCMediaLibrary (Private)
 + (NSArray *)songsFromFiles;
++ (UIImage *)artworkForFileAtPath:(NSString *)path;
 + (BOOL)assetURLSupported;
 @end
 
@@ -25,6 +26,74 @@ static void IPCLibLog(NSString *message) {
 void IPCLibraryLog(NSString *message) { IPCLibLog(message); }
 
 @implementation IPCMediaLibrary
+
+static unsigned int IPCID3Synchsafe(const unsigned char *p) {
+    return ((unsigned int)(p[0] & 0x7f) << 21) |
+           ((unsigned int)(p[1] & 0x7f) << 14) |
+           ((unsigned int)(p[2] & 0x7f) << 7) |
+           (unsigned int)(p[3] & 0x7f);
+}
+
+static unsigned int IPCID3BE32(const unsigned char *p) {
+    return ((unsigned int)p[0] << 24) | ((unsigned int)p[1] << 16) |
+           ((unsigned int)p[2] << 8) | (unsigned int)p[3];
+}
+
++ (UIImage *)artworkForFileAtPath:(NSString *)path {
+    NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:path];
+    if (!fh) return nil;
+    NSData *head = [fh readDataOfLength:10];
+    if ([head length] < 10) { [fh closeFile]; return nil; }
+    const unsigned char *h = [head bytes];
+    if (h[0] != 'I' || h[1] != 'D' || h[2] != '3') { [fh closeFile]; return nil; }
+
+    int version = h[3];
+    unsigned int tagSize = IPCID3Synchsafe(h + 6);
+    if (tagSize == 0 || tagSize > 8u * 1024u * 1024u) { [fh closeFile]; return nil; }
+    NSData *tag = [fh readDataOfLength:tagSize];
+    [fh closeFile];
+    if (!tag) return nil;
+
+    const unsigned char *d = [tag bytes];
+    NSUInteger len = [tag length];
+    NSUInteger pos = 0;
+    while (pos + 10 <= len) {
+        if (!((d[pos] >= 'A' && d[pos] <= 'Z') || (d[pos] >= '0' && d[pos] <= '9')))
+            break;
+        unsigned int frameSize = (version >= 4) ? IPCID3Synchsafe(d + pos + 4)
+                                                : IPCID3BE32(d + pos + 4);
+        if (frameSize == 0 || pos + 10 + frameSize > len) break;
+
+        if (d[pos] == 'A' && d[pos+1] == 'P' && d[pos+2] == 'I' && d[pos+3] == 'C') {
+            const unsigned char *p = d + pos + 10;
+            NSUInteger n = frameSize;
+            unsigned char encoding = p[0];
+            NSUInteger i = 1;
+
+            // MIME type is ISO-8859-1, NUL terminated.
+            while (i < n && p[i] != 0) i++;
+            i++;
+            if (i < n) i++; // picture type
+
+            // Description is NUL terminated; UTF-16 uses a two-byte NUL.
+            if (encoding == 1 || encoding == 2) {
+                while (i + 1 < n && !(p[i] == 0 && p[i+1] == 0)) i += 2;
+                i += 2;
+            } else {
+                while (i < n && p[i] != 0) i++;
+                i++;
+            }
+
+            if (i < n) {
+                NSData *imgData = [NSData dataWithBytes:p + i length:n - i];
+                UIImage *img = [UIImage imageWithData:imgData];
+                if (img) return img;
+            }
+        }
+        pos += 10 + frameSize;
+    }
+    return nil;
+}
 
 static id IPCValue(id obj, NSString *key) {
     @try {
@@ -244,6 +313,8 @@ static id IPCValue(id obj, NSString *key) {
                 if (duration) it.duration = [duration doubleValue];
                 it.fileURL = url;
                 it.persistentID = (unsigned long long)[path hash];
+                UIImage *art = [self artworkForFileAtPath:path];
+                if (art) it.artwork = IPCDownscaleImage(art, 256.0f);
                 [out addObject:it];
 
                 CFRelease(info);

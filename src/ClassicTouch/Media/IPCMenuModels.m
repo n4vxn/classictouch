@@ -1,6 +1,22 @@
 #import "IPCMenuModels.h"
 #import "IPCCommon.h"
 #import <MediaPlayer/MediaPlayer.h>
+#include <math.h>
+
+UIImage *IPCDownscaleImage(UIImage *src, CGFloat maxDim) {
+    if (!src) return nil;
+    CGSize s = src.size;
+    CGFloat m = MAX(s.width, s.height);
+    if (m <= maxDim || m < 1.0f) return src;
+    CGFloat f = maxDim / m;
+    CGSize t = CGSizeMake(floorf(s.width * f), floorf(s.height * f));
+    if (t.width < 1.0f || t.height < 1.0f) return nil;
+    UIGraphicsBeginImageContext(t);
+    [src drawInRect:CGRectMake(0.0f, 0.0f, t.width, t.height)];
+    UIImage *out = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return out;
+}
 
 @implementation IPCMediaItem
 @synthesize title = _title, artist = _artist, album = _album;
@@ -39,6 +55,24 @@
     if (small && _thumbTried) return nil;
     if (medium && _mediumTried) return nil;
     if (!small && !medium && _artworkTried) return nil;
+    if (!_nativeItem && _artwork) {
+        // File-based library: the embedded ID3 image is already loaded.
+        if (small) {
+            if (!_thumbArtwork && !_thumbTried) {
+                _thumbTried = YES;
+                _thumbArtwork = [IPCDownscaleImage(_artwork, 88.0f) retain];
+            }
+            return _thumbArtwork;
+        }
+        if (medium) {
+            if (!_mediumArtwork && !_mediumTried) {
+                _mediumTried = YES;
+                _mediumArtwork = [IPCDownscaleImage(_artwork, 256.0f) retain];
+            }
+            return _mediumArtwork;
+        }
+        return _artwork;
+    }
     if (!_nativeItem) return nil;
 
     if (small) _thumbTried = YES;
