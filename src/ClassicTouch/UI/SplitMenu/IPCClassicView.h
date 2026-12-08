@@ -1,3 +1,6 @@
+// Renders the Classic split-menu/list/preview canvas and owns page, Now
+// Playing and Cover Flow transitions. Display-only: input comes from the wheel
+// input controller and actions are handled by the root view controller.
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import "IPCCoverFlowView.h"

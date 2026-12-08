@@ -12,6 +12,13 @@
 #     /Library/ClassicTouch/SpringBoard.plist.stock when present, and runs
 #     launchctl unload/load on it.
 #
+# The app (running as mobile) writes control requests into the same directory:
+#   request-stock    restore the real stock SpringBoard job
+#   request-resume   run classicos-enable and return to the shell
+#   request-reboot   /sbin/reboot
+#   request-poweroff /sbin/halt
+# The supervisor handles them in both the monitor and standby loops.
+#
 # It never touches user data. The only files it ever removes are its own
 # control markers; everything else it does is a write to its own control files
 # or to the SpringBoard job.

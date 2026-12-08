@@ -1,8 +1,8 @@
 #import "IPCHIDSystem.h"
 #import "IPCMediaLibrary.h"
+#import "IPCDiagnostics.h"
 #import <pthread.h>
 #import <CoreFoundation/CoreFoundation.h>
-#include <unistd.h>
 
 typedef struct __IOHIDEventSystem *IOHIDEventSystemRef;
 typedef struct __IOHIDEvent *IOHIDEventRef;
@@ -50,27 +50,14 @@ extern CFArrayRef IOHIDEventGetChildren(IOHIDEventRef event);
 NSString *const IPCHIDTouchNotification = @"IPCHIDTouchNotification";
 volatile BOOL IPCHIDDragActive = NO;
 
-// The single debug flag lives in IPCMediaLibrary (it also gates IPCLibraryLog).
-extern BOOL IPCDebugEnabled(void);
-
-BOOL IPCHIDDebugEnabled(void) {
-    return IPCDebugEnabled();
-}
-
-BOOL IPCHIDTraceEnabled(void) {
-    static int enabled = -1;
-    if (enabled < 0) {
-        NSFileManager *fm = [NSFileManager defaultManager];
-        enabled = ([fm fileExistsAtPath:@"/var/mobile/Library/ClassicTouch/hid-trace"] ||
-                   [fm fileExistsAtPath:@"/Library/ClassicTouch/hid-trace"]);
-    }
-    return enabled != 0;
-}
-
 static IPCHIDSystem *gHIDSystem = nil;
 static IPCHIDSystem *gActiveHIDSystem = nil;
 
 static void *IPCHIDThreadMain(void *ctx);
+
+@interface IPCHIDSystem (Private)
+- (void)handleRawEvent:(id)event;
+@end
 
 static void IPCHIDEventCallback(void *target, void *refcon,
                                 IOHIDEventSystemRef sender, IOHIDEventRef event) {
@@ -85,21 +72,17 @@ static void IPCHIDEventCallback(void *target, void *refcon,
     [pool release];
 }
 
-@interface IPCHIDSystem (Private)
-- (void)handleRawEvent:(id)event;
-@end
-
 static void *IPCHIDThreadMain(void *ctx) {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     IPCHIDSystem *self = (IPCHIDSystem *)ctx;
 
-    IPCLibraryLog(@"hid: thread start");
+    IPCLog(@"hid: thread start");
     self->_system = IOHIDEventSystemCreate(kCFAllocatorDefault);
-    IPCLibraryLog([NSString stringWithFormat:@"hid: create=%p", self->_system]);
+    IPCLog([NSString stringWithFormat:@"hid: create=%p", self->_system]);
     if (self->_system) {
         int openResult = IOHIDEventSystemOpen((IOHIDEventSystemRef)self->_system,
                                               IPCHIDEventCallback, self, NULL, NULL);
-        IPCLibraryLog([NSString stringWithFormat:@"hid: open rc=%d", openResult]);
+        IPCLog([NSString stringWithFormat:@"hid: open rc=%d", openResult]);
     } else {
         NSLog(@"ClassicTouch: could not create HID event system");
     }
@@ -135,7 +118,7 @@ static void *IPCHIDThreadMain(void *ctx) {
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
     int rc = pthread_create(&tid, &attr, IPCHIDThreadMain, self);
     pthread_attr_destroy(&attr);
-    IPCLibraryLog([NSString stringWithFormat:@"hid: pthread_create rc=%d", rc]);
+    IPCLog([NSString stringWithFormat:@"hid: pthread_create rc=%d", rc]);
     return (rc == 0);
 }
 
@@ -172,11 +155,6 @@ static void *IPCHIDThreadMain(void *ctx) {
         long page = IOHIDEventGetIntegerValue(event, kIPCHIDFieldKeyboardUsagePage);
         long usage = IOHIDEventGetIntegerValue(event, kIPCHIDFieldKeyboardUsage);
         long down = IOHIDEventGetIntegerValue(event, kIPCHIDFieldKeyboardDown);
-        if (IPCHIDDebugEnabled()) {
-            IPCLibraryLog([NSString stringWithFormat:
-                           @"hid: keyboard page=%ld usage=%ld down=%ld",
-                           page, usage, down]);
-        }
         if (page != kIPCHIDPageConsumer) return;
 
         IPCHIDButton button;
@@ -187,7 +165,16 @@ static void *IPCHIDThreadMain(void *ctx) {
         case kIPCHIDUsageVolumeDown: button = IPCHIDButtonVolumeDown; break;
         case kIPCHIDUsageHeadset:    button = IPCHIDButtonHeadset; break;
         case kIPCHIDUsageRinger:     button = IPCHIDButtonRinger; break;
-        default: return;
+        default:
+            if (IPCDebugEnabled()) {
+                static long lastUnknown = -1;
+                if (usage != lastUnknown) {
+                    lastUnknown = usage;
+                    IPCLog([NSString stringWithFormat:
+                            @"input: unhandled consumer usage 0x%lx", usage]);
+                }
+            }
+            return;
         }
         if (_delegate) [_delegate hidSystem:self button:button down:(down != 0)];
         return;
@@ -205,29 +192,6 @@ static void *IPCHIDThreadMain(void *ctx) {
             x = (float)IOHIDEventGetIntegerValue(finger, kIPCHIDFieldDigitizerX);
             y = (float)IOHIDEventGetIntegerValue(finger, kIPCHIDFieldDigitizerY);
         }
-        if (IPCHIDTraceEnabled()) {
-            IPCLibraryLog([NSString stringWithFormat:@"hid: coords parent=%.4f,%.4f child=%.4f,%.4f",
-                           px, py, x, y]);
-        }
-        static BOOL dumped = NO;
-        if (!dumped && count > 0 && IPCHIDTraceEnabled()) {
-            dumped = YES;
-            NSMutableString *pf = [NSMutableString string];
-            NSMutableString *cf = [NSMutableString string];
-            unsigned f;
-            for (f = 0xB0000; f <= 0xB0010; f++) {
-                [pf appendFormat:@"%X:i%ld/f%.4f ", f,
-                 IOHIDEventGetIntegerValue(event, f),
-                 IOHIDEventGetFloatValue(event, f)];
-                if (f == 0xB0000 || f == 0xB0001 || f == 0xB0005 || f == 0xB0006 ||
-                    f == 0xB0007 || f == 0xB0009 || f == 0xB000A)
-                    [cf appendFormat:@"%X:i%ld/f%.4f ", f,
-                     IOHIDEventGetIntegerValue((IOHIDEventRef)CFArrayGetValueAtIndex(children, 0), f),
-                     IOHIDEventGetFloatValue((IOHIDEventRef)CFArrayGetValueAtIndex(children, 0), f)];
-            }
-            IPCLibraryLog([NSString stringWithFormat:@"hid: parent fields %@", pf]);
-            IPCLibraryLog([NSString stringWithFormat:@"hid: child fields %@", cf]);
-        }
         if (x == 0.0f && y == 0.0f) {
             x = (float)px;
             y = (float)py;
@@ -243,16 +207,12 @@ static void *IPCHIDThreadMain(void *ctx) {
             phase = _fingerDown ? 6 : 0; // moved : down
             _fingerDown = YES;
         } else {
-            // The digitizer can emit several "not touching" events after one
-            // lift. Sending each as an up confuses UIKit's touch tracker and
-            // defers touchesEnded to the next event. Only send the real up.
+            // The digitizer emits several "not touching" samples after one
+            // lift. Report only the real up so the wheel does not see a
+            // duplicate release.
             if (!_fingerDown) return;
             phase = 1;
             _fingerDown = NO;
-        }
-        if (IPCHIDTraceEnabled()) {
-            IPCLibraryLog([NSString stringWithFormat:@"hid: digitizer n=%d x=%.1f y=%.1f phase=%d",
-                           (int)count, x, y, phase]);
         }
         if (phase == 0) IPCHIDDragActive = NO;
         else if (phase == 6) IPCHIDDragActive = YES;

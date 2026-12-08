@@ -110,11 +110,11 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
 
     @try {
         NSInteger attempt;
-        IPCLibraryLog(@"load: start");
+        IPCLog(@"load: start");
         for (attempt = 0; attempt <= 4; attempt++) {
             NSAutoreleasePool *inner = [[NSAutoreleasePool alloc] init];
             NSArray *fetched = [IPCMediaLibrary songs];
-            IPCLibraryLog([NSString stringWithFormat:@"load: attempt=%d fetched=%d",
+            IPCLog([NSString stringWithFormat:@"load: attempt=%d fetched=%d",
                            (int)attempt, (int)[fetched count]]);
             if (fetched && [fetched count] > 0) {
                 songs = [fetched retain];
@@ -132,7 +132,7 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
         songs = nil;
     }
 
-    IPCLibraryLog([NSString stringWithFormat:@"load: final songs=%d", (int)[songs count]]);
+    IPCLog([NSString stringWithFormat:@"load: final songs=%d", (int)[songs count]]);
     if (!songs) songs = [[NSArray alloc] init];
 
     // Group the already-fetched songs instead of running the songs query again
@@ -163,7 +163,6 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
 
 - (void)applyLibraryPayload:(NSArray *)payload {
     @try {
-        IPCLibraryLog([NSString stringWithFormat:@"apply: payload count=%d", (int)[payload count]]);
         if ([payload count] < 4) return;
 
         // Keep the extra fields optional so old payloads still apply.
@@ -188,7 +187,7 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
         [self rebuildPersistentIDMap];
         _libraryReady = YES;
         _loadingLibrary = NO;
-        IPCLibraryLog([NSString stringWithFormat:@"apply: songs=%d artists=%d albums=%d playlists=%d",
+        IPCLog([NSString stringWithFormat:@"apply: songs=%d artists=%d albums=%d playlists=%d",
                        (int)[_songs count], (int)[_artists count],
                        (int)[_albums count], (int)[_playlists count]]);
 
@@ -196,10 +195,8 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
         // then restore the previous queue so the rebuild is not skipped by the
         // UI's "playback queue is active" guard.
         BOOL restoreAlreadyAttempted = _restoreAttempted;
-        IPCLibraryLog(@"apply: posting library change");
         [[NSNotificationCenter defaultCenter] postNotificationName:IPCAudioLibraryDidChangeNotification
                                                             object:self];
-        IPCLibraryLog(@"apply: posted library change");
         if (restoreAlreadyAttempted) {
             // Restore (first payload only) posts the state change itself.
             [[NSNotificationCenter defaultCenter] postNotificationName:IPCAudioStateDidChangeNotification

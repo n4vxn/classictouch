@@ -164,13 +164,14 @@ UIImage *IPCDownscaleImage(UIImage *src, CGFloat maxDim) {
 @synthesize title = _title, rows = _rows, selectedIndex = _selectedIndex;
 @synthesize fullWidth = _fullWidth, rowHeight = _rowHeight;
 @synthesize showsSeparators = _showsSeparators;
+@synthesize kind = _kind, payload = _payload;
 
 - (id)init {
     self = [super init];
     if (self) { _rows = [[NSMutableArray alloc] init]; _selectedIndex = 0; }
     return self;
 }
-- (void)dealloc { [_title release]; [_rows release]; [super dealloc]; }
+- (void)dealloc { [_title release]; [_rows release]; [_payload release]; [super dealloc]; }
 + (IPCMenuScreen *)screen:(NSString *)title {
     IPCMenuScreen *s = [[[IPCMenuScreen alloc] init] autorelease];
     s.title = title;

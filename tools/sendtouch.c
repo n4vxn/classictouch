@@ -1,4 +1,8 @@
-// sendtouch — send synthetic GSEvents for Stage 2 validation.
+// sendtouch — development-only GSEvent/HID validation utility.
+//
+// This tool is not installed by either deb. Build it with the 3.1.3 SDK, copy
+// it to /tmp on the device and run it over SSH while validating input plumbing.
+// It sends synthetic system events; never ship it in a package.
 //
 // Modes:
 //   sendtouch tap <bundle> <x> <y>

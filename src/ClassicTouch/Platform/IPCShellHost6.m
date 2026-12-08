@@ -1,3 +1,9 @@
+// iOS 6/backboardd backend (stub).
+//
+// On iOS 6, backboardd owns HID, the render server and display power. The shell
+// is a client/observer and must not advertise those Mach names. To enable this
+// backend, implement startWithDelegate:, eventHost and powerDisplayDriver,
+// then add a compatibility gate in classicos-enable and update the job plist.
 #import "IPCShellHost6.h"
 
 @implementation IPCShellHost6

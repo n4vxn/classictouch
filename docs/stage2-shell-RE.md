@@ -220,10 +220,11 @@ not used. Tunables live in `IPCClassicRootViewController.m`:
   always for down/up. `setPreviewType:` no longer forces a synchronous
   full-canvas draw when the type is unchanged, which was the main per-detent
   cost.
-- **Logging:** general debug (startup, library, keyboard/button events) is off
-  by default. Create `/var/mobile/Library/ClassicTouch/debug` to enable it.
-  Raw per-sample digitizer tracing is separate and much heavier: create
-  `/var/mobile/Library/ClassicTouch/hid-trace` only when reverse-engineering.
+- **Logging:** diagnostics (startup, library, keyboard/button events and
+  standby) are off by default. Create
+  `/var/mobile/Library/ClassicTouch/debug` to write `/tmp/classictouch.log`
+  (capped at 256 KiB). Per-sample digitizer tracing was removed for release;
+  log only lifecycle events and one-shot warnings.
 - **Transitions:** page push, Now Playing fades, Cover Flow album flip and the
   preview art crossfade/pan are enabled in shell mode. The earlier
   `IPCClassicOSMode()` short-circuits were removed once the HID bridge made

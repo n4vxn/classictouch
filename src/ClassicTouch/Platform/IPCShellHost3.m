@@ -1,19 +1,19 @@
+// iPhone OS 3.x shell backend.
+//
+// Owns IOHIDEventSystem (buttons + digitizer), the main-thread HID bridge and
+// the HID backlight/display driver. IPCShellEvent3 coalesces touch samples and
+// posts IPCHIDTouchNotification; IPCShellPower3 drives brightness. Do not
+// advertise Mach services here that the app does not implement.
 #import "IPCShellHost.h"
 #import "IPCShellHost6.h"
 #import "IPCHIDSystem.h"
-#import "IPCGSEventPump.h"
-#import "IPCMediaLibrary.h"
 #import "IPCCommon.h"
 #import <dlfcn.h>
-#import <mach/mach.h>
 #import <objc/message.h>
 #include <unistd.h>
 #include <math.h>
 #include <pthread.h>
 #import <QuartzCore/QuartzCore.h>
-
-typedef struct __GSEvent *GSEventRef;
-typedef void (*GSEventCallback)(GSEventRef event, void *info);
 
 extern int reboot2(int howto);
 
@@ -25,40 +25,6 @@ static CFRunLoopSourceRef gHIDBridgeSource = NULL;
 
 static void IPCHIDMainSourcePerform(void *info) {
     [(id)info performSelector:@selector(deliverPendingHIDTouch)];
-}
-
-static void *IPCGSHandle(void) {
-    static void *handle = NULL;
-    if (!handle)
-        handle = dlopen("/System/Library/PrivateFrameworks/GraphicsServices.framework/GraphicsServices", RTLD_LAZY);
-    return handle;
-}
-
-static void IPCGSRegisterPurplePort(const char *name) {
-    void *h = IPCGSHandle();
-    if (!h) return;
-    void (*fn)(const char *) = (void (*)(const char *))dlsym(h, "GSRegisterPurpleNamedPort");
-    if (fn) fn(name);
-}
-
-static mach_port_t IPCGSGetPurplePort(void) {
-    void *h = IPCGSHandle();
-    if (!h) return MACH_PORT_NULL;
-    mach_port_t (*fn)(void) = (mach_port_t (*)(void))dlsym(h, "GSGetPurpleSystemEventPort");
-    return fn ? fn() : MACH_PORT_NULL;
-}
-
-// The real exported symbol capitalises the B: GSEventRegisterEventCallBack.
-static void IPCGSRegisterEventCallback(GSEventCallback cb, void *info) {
-    void *h = IPCGSHandle();
-    if (!h) return;
-    void (*fn)(GSEventCallback, void *) =
-        (void (*)(GSEventCallback, void *))dlsym(h, "GSEventRegisterEventCallBack");
-    if (fn) fn(cb, info);
-}
-
-static void IPCShellGSEventCallback(GSEventRef event, void *info) {
-    (void)event; (void)info;
 }
 
 #pragma mark - Event host
@@ -139,9 +105,8 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
 - (void)handleButtonEvent:(NSDictionary *)info {
     IPCHIDButton button = (IPCHIDButton)[[info objectForKey:@"button"] intValue];
     BOOL down = [[info objectForKey:@"down"] boolValue];
-    if (IPCDebugEnabled())
-        IPCLibraryLog([NSString stringWithFormat:@"hid: button=%d down=%d",
-                       (int)button, (int)down]);
+    IPCLog([NSString stringWithFormat:@"input: button=%d down=%d",
+                   (int)button, (int)down]);
 
     switch (button) {
     case IPCHIDButtonMenuDown:
@@ -221,7 +186,6 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
     gHIDBridgeSource = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &ctx);
     if (gHIDBridgeSource)
         CFRunLoopAddSource(CFRunLoopGetMain(), gHIDBridgeSource, kCFRunLoopCommonModes);
-    IPCLibraryLog([NSString stringWithFormat:@"hid: bridge source=%p", gHIDBridgeSource]);
 }
 
 - (void)pushHIDTouchX:(float)x y:(float)y phase:(int)phase {
@@ -270,11 +234,6 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
         [CATransaction flush];
         if (phase == 6) lastMoveFlush = now;
     }
-}
-
-- (void)postHIDMove:(NSDictionary *)info {
-    [[NSNotificationCenter defaultCenter] postNotificationName:IPCHIDTouchNotification
-                                                        object:nil userInfo:info];
 }
 
 - (void)hidSystem:(IPCHIDSystem *)system digitizerTouches:(NSInteger)count
@@ -421,12 +380,10 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
 - (BOOL)startWithDelegate:(id<IPCShellHostDelegate>)delegate {
     // Event host starts the HID system first; the power host then uses its
     // brightness properties.
-    IPCLibraryLog(@"host: event start");
-    if (![_eventHost startWithDelegate:delegate]) { IPCLibraryLog(@"host: event failed"); return NO; }
-    IPCLibraryLog(@"host: event ok");
-    IPCLibraryLog(@"host: power start");
-    if (![_powerHost start]) { IPCLibraryLog(@"host: power failed"); return NO; }
-    IPCLibraryLog(@"host: power ok");
+    if (![_eventHost startWithDelegate:delegate]) { IPCLog(@"host: event failed"); return NO; }
+    IPCLog(@"host: event ok");
+    if (![_powerHost start]) { IPCLog(@"host: power failed"); return NO; }
+    IPCLog(@"host: power ok");
     return YES;
 }
 

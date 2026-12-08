@@ -1,3 +1,6 @@
+// Persisted user settings. Reads ipc.* from the ClassicTouch preference plist
+// first, then the shell's NSUserDefaults, then documented defaults. Callers
+// should use the cycle*/save methods so the plist and defaults stay in sync.
 #import <Foundation/Foundation.h>
 
 typedef enum {

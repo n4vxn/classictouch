@@ -9,7 +9,7 @@
 #import "IPCPreviewArtView.h"
 #import "IPCThemeManager.h"
 
-extern void IPCLibraryLog(NSString *message);
+extern void IPCLog(NSString *message);
 
 static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
     CGFloat x = CGRectGetMinX(r);
@@ -929,7 +929,7 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
 #pragma mark - Draw
 
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
-    IPCLibraryLog([NSString stringWithFormat:@"touch: ClassicView began n=%d", (int)[touches count]]);
+    IPCLog([NSString stringWithFormat:@"touch: ClassicView began n=%d", (int)[touches count]]);
     _touchStartedOnRow = NO;
     _touchPressActive = NO;
     if (![[IPCSettings shared] touchScreenEnabled]) return;

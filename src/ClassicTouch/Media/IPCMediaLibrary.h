@@ -1,8 +1,7 @@
+// Library access. Prefers MPMediaQuery on iOS 4+; on iPhone OS 3.1.3 it scans
+// iTunes_Control/Music, reads ID3v2 tags and extracts APIC artwork. Returns
+// IPCMediaItem objects; UI code never touches the filesystem directly.
 #import <Foundation/Foundation.h>
-
-// On-device diagnostics. Writes to /tmp/classictouch-library.log only when the
-// release debug flag exists (/var/mobile/Library/ClassicTouch/debug).
-void IPCLibraryLog(NSString *message);
 
 @interface IPCMediaLibrary : NSObject
 + (BOOL)isSupported;

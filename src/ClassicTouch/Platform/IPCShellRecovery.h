@@ -2,12 +2,14 @@
 
 // Safety net for the Stage 2 shell. The launcher wrapper checks the "disable"
 // flag and execs stock SpringBoard instead of ClassicTouch. The app increments
-// a crash counter at startup and marks itself healthy after a short run; two
-// early exits in a row create the disable flag.
+// a crash counter at startup and marks itself healthy after a short run; three
+// early starts in a row create the disable flag.
 //
-// It also publishes two files for the root supervisor daemon:
+// It also publishes files for the root supervisor daemon:
 //   shell-healthy    epoch when the UI finished starting (once per launch)
 //   shell-heartbeat  epoch rewritten every few seconds from the main run loop
+//   request-stock/resume/reboot/poweroff  privileged UI requests (see
+//   docs/ARCHITECTURE.md)
 // A stale heartbeat means the main thread is hung, even though the process is
 // still alive, which is something the crash counter alone cannot detect.
 @interface IPCShellRecovery : NSObject

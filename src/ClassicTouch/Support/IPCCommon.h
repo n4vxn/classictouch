@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import "IPCDiagnostics.h"
 
 // The Classic 6G screen design space. Everything is laid out in these points and
 // scaled to the actual viewport (1:1 on the Touch 1G, 1.5x/2x on larger devices).

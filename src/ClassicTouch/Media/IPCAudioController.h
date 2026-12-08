@@ -1,3 +1,5 @@
+// Playback state and queue. Wraps IPCMediaPlayerEngine, persists position and
+// exposes grouped artists/albums/playlists used by IPCMenuBuilder.
 #import <Foundation/Foundation.h>
 #import "IPCMenuModels.h"
 

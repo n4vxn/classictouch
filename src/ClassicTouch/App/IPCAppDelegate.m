@@ -1,8 +1,15 @@
+// App lifecycle and composition root.
+//
+// Shell mode: launchd runs this app as com.apple.SpringBoard. A fatal startup
+// failure execs the stock SpringBoard binary in the same process so the job
+// keeps its Mach services. UI system actions are mapped here to clean restart,
+// real stock mode, reboot, power-off, or return-to-ClassicOS.
+//
+// Standalone/overlay mode: the same app runs as a normal application.
 #import "IPCAppDelegate.h"
 #import "IPCCommon.h"
 #import "IPCShellHost.h"
 #import "IPCShellRecovery.h"
-#import "IPCMediaLibrary.h"
 #include <unistd.h>
 
 // In shell mode the launchd job's ProgramArguments is our wrapper, so simply
@@ -27,7 +34,7 @@ static void IPCEnsureWindowServerStarted(UIApplication *app) {
 
     Class serverClass = NSClassFromString(@"CAWindowServer");
     if (!serverClass) {
-        IPCLibraryLog(@"ws: no CAWindowServer");
+        IPCLog(@"ws: no CAWindowServer");
         return;
     }
 
@@ -39,10 +46,10 @@ static void IPCEnsureWindowServerStarted(UIApplication *app) {
     if (!server && [serverClass respondsToSelector:serverSel])
         server = [serverClass performSelector:serverSel];
 
-    IPCLibraryLog([NSString stringWithFormat:@"ws: server=%@", server]);
+    IPCLog([NSString stringWithFormat:@"ws: server=%@", server]);
     if (server && [server respondsToSelector:@selector(displays)]) {
         NSArray *displays = [server performSelector:@selector(displays)];
-        IPCLibraryLog([NSString stringWithFormat:@"ws: displays=%d", (int)[displays count]]);
+        IPCLog([NSString stringWithFormat:@"ws: displays=%d", (int)[displays count]]);
     }
 }
 
@@ -52,7 +59,7 @@ static void IPCEnsureWindowServerStarted(UIApplication *app) {
     if ([application respondsToSelector:@selector(setStatusBarHidden:animated:)])
         [application setStatusBarHidden:YES animated:NO];
 
-    IPCLibraryLog(@"shell: didFinishLaunching");
+    IPCLog(@"shell: didFinishLaunching");
     BOOL shell = [[IPCShellRuntime shared] isShellMode];
     if (shell && ![IPCShellRecovery recordStartup]) {
         IPCHandoffToStockSpringBoard();
@@ -60,30 +67,22 @@ static void IPCEnsureWindowServerStarted(UIApplication *app) {
     }
 
     IPCEnsureWindowServerStarted(application);
-    IPCLibraryLog(@"shell: window alloc");
     _window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
     _window.backgroundColor = [UIColor blackColor];
-    IPCLibraryLog(@"shell: window allocated");
-    IPCLibraryLog(@"shell: root init");
     _root = [[IPCClassicRootViewController alloc] initWithExitDelegate:self];
-    IPCLibraryLog(@"shell: root allocated");
     _root.standalone = YES;
     _root.view.frame = _window.bounds;
-    IPCLibraryLog(@"shell: add root view");
     [_window addSubview:_root.view];
-    IPCLibraryLog(@"shell: make key");
     [_window makeKeyAndVisible];
-    IPCLibraryLog(@"shell: key visible");
     [_root refreshFromAudio];
-    IPCLibraryLog(@"shell: window ready");
+    IPCLog(@"shell: window ready");
 
     if (shell) {
-        IPCLibraryLog(@"shell: startWithRoot");
-        if (![[IPCShellRuntime shared] startWithRoot:_root]) {
+            if (![[IPCShellRuntime shared] startWithRoot:_root]) {
             IPCHandoffToStockSpringBoard();
             return;
         }
-        IPCLibraryLog(@"shell: started");
+        IPCLog(@"shell: started");
         [IPCShellRecovery performSelector:@selector(recordHealthy)
                               withObject:nil afterDelay:10.0];
     }

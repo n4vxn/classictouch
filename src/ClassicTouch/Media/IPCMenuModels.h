@@ -1,3 +1,6 @@
+// Data models for the menu: IPCMediaItem = one track, IPCMenuRow = one
+// action, IPCMenuScreen = a list plus its kind/payload (used by the root to
+// rebuild after a library change). No UI or playback logic lives here.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
@@ -35,9 +38,7 @@ typedef enum {
     IPCMenuActionWheelSensitivity,
     IPCMenuActionToggleVibrate,
     IPCMenuActionToggleSplit,
-    IPCMenuActionToggleTouch,
     IPCMenuActionCycleCoverFlow,
-    IPCMenuActionLanguage,
     IPCMenuActionResetSettings,
     IPCMenuActionRestartClassicOS,
     IPCMenuActionExitToStock,
@@ -106,6 +107,22 @@ typedef enum {
 + (IPCMenuRow *)row:(NSString *)title action:(IPCMenuAction)action chevron:(BOOL)chevron;
 @end
 
+// Identifies the screen for rebuilds after the library/settings change.
+// Navigation and refresh code switch on this instead of comparing titles.
+typedef enum {
+    IPCMenuScreenKindRoot = 0,
+    IPCMenuScreenKindMusic,
+    IPCMenuScreenKindPlaylists,
+    IPCMenuScreenKindPlaylistSongs,
+    IPCMenuScreenKindArtists,
+    IPCMenuScreenKindArtistAlbums,
+    IPCMenuScreenKindAlbums,
+    IPCMenuScreenKindAlbumSongs,
+    IPCMenuScreenKindSongs,
+    IPCMenuScreenKindSettings,
+    IPCMenuScreenKindAbout
+} IPCMenuScreenKind;
+
 @interface IPCMenuScreen : NSObject {
     NSString *_title;
     NSMutableArray *_rows;
@@ -113,6 +130,8 @@ typedef enum {
     BOOL _fullWidth;
     CGFloat _rowHeight;
     BOOL _showsSeparators;
+    IPCMenuScreenKind _kind;
+    id _payload;
 }
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, retain) NSMutableArray *rows;
@@ -120,6 +139,9 @@ typedef enum {
 @property (nonatomic, assign) BOOL fullWidth;
 @property (nonatomic, assign) CGFloat rowHeight;
 @property (nonatomic, assign) BOOL showsSeparators;
+@property (nonatomic, assign) IPCMenuScreenKind kind;
+// Context for a rebuild: the song array for Songs/playlist/album screens.
+@property (nonatomic, retain) id payload;
 
 + (IPCMenuScreen *)screen:(NSString *)title;
 - (void)add:(IPCMenuRow *)row;

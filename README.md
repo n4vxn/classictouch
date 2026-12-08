@@ -9,6 +9,10 @@ repository builds two packages:
    makes ClassicTouch the launchd `com.apple.SpringBoard` shell, with stock
    SpringBoard kept as the recovery path.
 
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the module map, boot
+and input flows, safety/recovery contract, build/packaging details, and the
+guide to adding new iPod models or OS backends.
+
 ## Compatibility
 
 - **Supported target:** iPod touch 1G (`iPod1,1`) on **iPhone OS 3.1.3**
@@ -132,16 +136,15 @@ path. `/usr/libexec/classicos-disable` is always safe to run.
 
 ## Debug logging
 
-Verbose logging is **off by default** for release builds. To enable library,
-event, HID and rotation tracing, create:
+Diagnostics are **off by default** for release builds. To enable lifecycle,
+library and button diagnostics, create:
 
 ```sh
 touch /var/mobile/Library/ClassicTouch/debug
 ```
 
-and relaunch the UI. Log output goes to `/tmp/classictouch-library.log`.
-`hid-debug` is accepted as an alias. Remove the file to return to silent
-operation.
+and relaunch the UI. Log output goes to `/tmp/classictouch.log` and is capped
+at 256 KiB. Remove the file to return to silent operation.
 
 ## Build
 

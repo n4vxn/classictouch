@@ -1,3 +1,6 @@
+// Per-model layout metrics and asset scale. To add a model, add a row in
+// IPCDeviceProfile.m with its product type, scale, wheel metrics and
+// cover-flow cache limit; unknown hardware falls back to the 1G profile.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 

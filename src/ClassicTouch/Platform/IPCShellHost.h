@@ -55,20 +55,17 @@ enum {
 + (id<IPCShellHost>)hostForCurrentDevice;
 @end
 
+@class IPCStandbyController;
+
 @interface IPCShellRuntime : NSObject <IPCShellHostDelegate, UIAlertViewDelegate> {
     id<IPCShellHost> _host;
     id _root;
+    IPCStandbyController *_standby;
     BOOL _running;
-    BOOL _screenOn;
-    BOOL _dimmed;
-    NSTimer *_idleTimer;
-    NSTimer *_offTimer;
-    NSTimeInterval _lastActivity;
     NSTimeInterval _lastMenuTap;
     NSTimeInterval _lastMenuHold;
     NSTimeInterval _lastLockToggle;
     NSTimeInterval _lastLockHold;
-    UIView *_standbyOverlay;
 }
 + (IPCShellRuntime *)shared;
 - (BOOL)isShellMode;

@@ -1,8 +1,16 @@
+// UI coordinator for ClassicTouch.
+//
+// Owns the navigation stack, action dispatch and audio/preview updates. It
+// does not build screens (IPCMenuBuilder) or translate HID touches
+// (IPCWheelInputController); both are injected at viewDidLoad. System actions
+// are forwarded to IPCClassicRootDelegate so shell and standalone can differ.
 #import <UIKit/UIKit.h>
 #import "IPCWheelControlView.h"
 #import "IPCClassicView.h"
+#import "IPCWheelInputController.h"
 
 @class IPCMenuScreen;
+@class IPCMenuBuilder;
 @class IPCAudioController;
 
 @protocol IPCClassicRootDelegate <NSObject>
@@ -17,22 +25,17 @@
 - (void)classicRootDidRequestReturnToClassicOS:(id)controller;
 @end
 
-@interface IPCClassicRootViewController : UIViewController <IPCWheelControlDelegate, IPCClassicViewTapDelegate> {
+@interface IPCClassicRootViewController : UIViewController <IPCWheelControlDelegate, IPCClassicViewTapDelegate, IPCWheelInputDelegate> {
     id<IPCClassicRootDelegate> _exitDelegate;
     BOOL _standalone;
     IPCClassicView *_viewport;
     IPCWheelControlView *_wheel;
-    CGPoint _hidScrollLast;
-    BOOL _hidScrollValid;
-    BOOL _hidScrollRing;
-    float _hidScrollAccum;
-    BOOL _hidDragMarked;
-    CGPoint _hidDownPoint;
-    BOOL _hidHadMove;
+    IPCWheelInputController *_wheelInput;
     NSInteger _cfDirection;
     CGFloat _cfArcAccum;
     NSTimeInterval _cfLastStepTime;
     IPCAudioController *_audio;
+    IPCMenuBuilder *_menuBuilder;
     IPCMenuScreen *_rootScreen;
     NSMutableArray *_screens;
     NSTimer *_timer;

@@ -13,15 +13,6 @@
 
 extern NSString *const IPCHIDTouchNotification;
 
-// Hot-path logging is off by default. Create this file to trace raw HID
-// events while diagnosing input; remove it to return to normal.
-//   /var/mobile/Library/ClassicTouch/hid-debug
-BOOL IPCHIDDebugEnabled(void);
-// Raw digitizer tracing is much heavier (two log writes per HID sample) and is
-// only enabled by a separate hid-trace file, so normal button debugging does
-// not make the wheel lag.
-BOOL IPCHIDTraceEnabled(void);
-
 typedef enum {
     IPCHIDButtonMenuDown = 0,
     IPCHIDButtonMenuUp,

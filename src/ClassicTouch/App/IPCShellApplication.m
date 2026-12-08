@@ -23,29 +23,24 @@ static BOOL IPCIsShellMode(void) {
 
 - (void)menuButtonUp:(id)event {
     (void)event;
-    if (IPCDebugEnabled()) IPCLibraryLog(@"gsevent: menuButtonUp");
     [[IPCShellRuntime shared] menuButtonTap];
 }
 
 - (void)_menuButtonWasHeld {
-    if (IPCDebugEnabled()) IPCLibraryLog(@"gsevent: menuButtonHeld");
     [[IPCShellRuntime shared] menuButtonHeld];
 }
 
 - (void)lockButtonUp:(id)event {
     (void)event;
-    if (IPCDebugEnabled()) IPCLibraryLog(@"gsevent: lockButtonUp");
     [[IPCShellRuntime shared] lockButton];
 }
 
 - (void)lockButtonWasHeld {
-    if (IPCDebugEnabled()) IPCLibraryLog(@"gsevent: lockButtonHeld");
     [[IPCShellRuntime shared] lockButtonHeld];
 }
 
 - (void)lockDevice:(id)event {
     (void)event;
-    if (IPCDebugEnabled()) IPCLibraryLog(@"gsevent: lockDevice");
     [[IPCShellRuntime shared] lockButton];
 }
 

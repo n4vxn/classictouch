@@ -1,3 +1,7 @@
+// Click-wheel control. UIKit touches drive the standalone/overlay path; the
+// shell path uses the HID support methods at the bottom, called by
+// IPCWheelInputController. Both share the zones, geometry and press layers;
+// the HID path never depends on UIKit touch delivery.
 #import <UIKit/UIKit.h>
 
 @class IPCWheelControlView;
@@ -43,7 +47,6 @@ typedef enum {
 
     CGPoint _touchStart;
     CGPoint _touchLast;
-    CGPoint _hidLastPoint;
     NSTimeInterval _touchStartTime;
     NSTimeInterval _lastRotationTime;
     BOOL _trackingWheel;
@@ -76,21 +79,13 @@ typedef enum {
 // 0.15 / 0.2175 / 0.30 for small / medium / large wheels.
 @property (nonatomic, assign) CGFloat centerButtonRatio;
 
-// Direct HID drag feed for the shell replacement, where UIKit does not
-// deliver touchesMoved for synthetic GSEvents. Point is in window coords.
-- (void)moveHIDTouchToPoint:(CGPoint)windowPoint;
-
-// The HID bridge uses this so a scroll does not end as a cardinal tap.
-- (void)markHIDDrag;
-
-// Direct HID input for the shell. These bypass UIKit's deferred touch queue.
+// Support for the shell's HID wheel input controller. These only expose
+// geometry and press feedback; navigation remains in the root view controller.
 - (IPCWheelZone)zoneForHIDPoint:(CGPoint)windowPoint;
 - (void)showHIDPressAtPoint:(CGPoint)windowPoint;
-// Wheel geometry in this view's coordinates. The shell uses the centre and
-// radius to normalise rotation so the same finger travel scrolls the same
-// amount near the inner or outer edge of the ring.
-- (CGRect)wheelRect;
-- (void)tapHIDAtPoint:(CGPoint)windowPoint;
 - (void)clearHIDPress;
+// Wheel geometry in this view's coordinates. The input controller uses the
+// centre and radius to normalise rotation by finger radius.
+- (CGRect)wheelRect;
 
 @end

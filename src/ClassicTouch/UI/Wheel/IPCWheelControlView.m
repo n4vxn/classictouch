@@ -4,8 +4,6 @@
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
 
-extern void IPCLibraryLog(NSString *message);
-
 // Wheel sensitivity (medium): a small rotation fires after the 75 ms
 // throttle, a large one fires immediately.
 static const CGFloat kIPCWheelSmallThreshold = 4.0f;
@@ -593,8 +591,6 @@ static void IPCDrawPlayPauseIcon(CGContextRef ctx, CGRect rect) {
 }
 
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
-    IPCLibraryLog([NSString stringWithFormat:@"touch: Wheel began n=%d main=%d t=%.4f",
-                   (int)[touches count], (int)[NSThread isMainThread], CFAbsoluteTimeGetCurrent()]);
     UITouch *touch = [touches anyObject];
     if (!touch) return;
 
@@ -603,7 +599,6 @@ static void IPCDrawPlayPauseIcon(CGContextRef ctx, CGRect rect) {
     CGPoint p = [touch locationInView:self];
     _touchStart = p;
     _touchLast = p;
-    _hidLastPoint = p;
     _touchStartTime = [self timestampForEvent:event];
     _lastRotationTime = 0.0;         // let the first small move through
     _trackingWheel = [self pointIsOnWheel:p];
@@ -612,8 +607,6 @@ static void IPCDrawPlayPauseIcon(CGContextRef ctx, CGRect rect) {
     _continuousMoved = NO;
 
     IPCWheelZone zone = _trackingWheel ? [self zoneForPoint:p] : IPCWheelZoneNone;
-    IPCLibraryLog([NSString stringWithFormat:@"touch: Wheel zone p=%.0f,%.0f tracking=%d zone=%d",
-                   p.x, p.y, _trackingWheel, zone]);
     [self showPressEffectForZone:zone];
     if (zone != IPCWheelZoneNone)
         [[IPCFeedback shared] playButtonDown];
@@ -648,65 +641,12 @@ static void IPCDrawPlayPauseIcon(CGContextRef ctx, CGRect rect) {
     [CATransaction flush];
 }
 
-- (void)tapHIDAtPoint:(CGPoint)windowPoint {
-    IPCWheelZone zone = [self zoneForHIDPoint:windowPoint];
-    [self clearHIDPress];
-    if (zone == IPCWheelZoneNone) return;
-
-    [[IPCFeedback shared] playButtonUp];
-    switch (zone) {
-        case IPCWheelZoneMenu:
-            if ([_delegate respondsToSelector:@selector(wheelDidTapMenu:)])
-                [_delegate wheelDidTapMenu:self];
-            break;
-        case IPCWheelZoneSelect:
-            if ([_delegate respondsToSelector:@selector(wheelDidTapSelect:)])
-                [_delegate wheelDidTapSelect:self];
-            break;
-        case IPCWheelZonePrevious:
-            if ([_delegate respondsToSelector:@selector(wheelDidTapPrevious:)])
-                [_delegate wheelDidTapPrevious:self];
-            break;
-        case IPCWheelZoneNext:
-            if ([_delegate respondsToSelector:@selector(wheelDidTapNext:)])
-                [_delegate wheelDidTapNext:self];
-            break;
-        case IPCWheelZonePlayPause:
-            if ([_delegate respondsToSelector:@selector(wheelDidTapPlayPause:)])
-                [_delegate wheelDidTapPlayPause:self];
-            break;
-        default:
-            break;
-    }
-}
-
-- (void)markHIDDrag {
-    _didDrag = YES;
-    [self cancelMenuLongPress];
-    [self clearPressEffectAnimated:NO];
-    [CATransaction flush];
-}
-
 - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
-    IPCLibraryLog([NSString stringWithFormat:@"touch: Wheel moved n=%d", (int)[touches count]]);
     if (!_trackingWheel) return;
     UITouch *touch = [touches anyObject];
     if (!touch) return;
     [self handleMoveToPoint:[touch locationInView:self]
                   timestamp:[self timestampForEvent:event]];
-}
-
-- (void)moveHIDTouchToPoint:(CGPoint)windowPoint {
-    if (!_trackingWheel) return;
-    CGPoint p = [self convertPoint:windowPoint fromView:nil];
-    CGFloat dx = p.x - _hidLastPoint.x;
-    CGFloat dy = p.y - _hidLastPoint.y;
-    // Raw HID moves arrive ~1 px apart, which never crosses the wheel's
-    // rotation threshold. Coalesce them into ~8 px steps like UIKit does.
-    if (sqrtf(dx * dx + dy * dy) < 8.0f) return;
-    _hidLastPoint = p;
-    IPCLibraryLog([NSString stringWithFormat:@"hidwheel: move %.0f,%.0f", p.x, p.y]);
-    [self handleMoveToPoint:p timestamp:CFAbsoluteTimeGetCurrent()];
 }
 
 - (void)handleMoveToPoint:(CGPoint)p timestamp:(NSTimeInterval)now {
@@ -773,8 +713,6 @@ static void IPCDrawPlayPauseIcon(CGContextRef ctx, CGRect rect) {
     }
     BOOL big = magnitude > bigThreshold;
     BOOL small = magnitude > smallThreshold && elapsed > kIPCWheelThrottle;
-    IPCLibraryLog([NSString stringWithFormat:@"hidwheel: rot=%.1f big=%d small=%d elapsed=%.3f",
-                   rotationalChange, big, small, elapsed]);
 
     if (!big && !small) return;
 
@@ -799,11 +737,6 @@ static void IPCDrawPlayPauseIcon(CGContextRef ctx, CGRect rect) {
     // The HID thread sets this synchronously; the main-thread bridge may arrive
     // after the up, so trust this flag for the release-tap decision.
     if (IPCHIDDragActive) _didDrag = YES;
-    IPCLibraryLog([NSString stringWithFormat:
-                   @"touch: Wheel ended n=%d tracking=%d didDrag=%d long=%d cont=%d moved=%d zone=%d main=%d t=%.4f",
-                   (int)[touches count], _trackingWheel, _didDrag, _longPressFired,
-                   _continuous, _continuousMoved, _activePressZone,
-                   (int)[NSThread isMainThread], CFAbsoluteTimeGetCurrent()]);
     [self cancelMenuLongPress];
 
     IPCWheelZone zone = _activePressZone;
@@ -831,11 +764,8 @@ static void IPCDrawPlayPauseIcon(CGContextRef ctx, CGRect rect) {
     }
 
     if (_trackingWheel && !_didDrag) {
-        NSTimeInterval duration = [self timestampForEvent:event] - _touchStartTime;
         if (zone != IPCWheelZoneNone) {
             [[IPCFeedback shared] playButtonUp];
-            IPCLibraryLog([NSString stringWithFormat:@"hidwheel: tap zone=%d didDrag=%d",
-                           zone, _didDrag]);
             switch (zone) {
                 case IPCWheelZoneMenu:
                     if ([_delegate respondsToSelector:@selector(wheelDidTapMenu:)])

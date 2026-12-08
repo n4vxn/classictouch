@@ -2,23 +2,19 @@
 #import "IPCClassicView.h"
 #import "IPCClassicTheme.h"
 #import "IPCWheelControlView.h"
-#import "IPCHIDSystem.h"
+#import "IPCWheelInputController.h"
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
 #import "IPCFeedback.h"
 #import "IPCSettings.h"
 #import "IPCMenuModels.h"
 #import "IPCAudioController.h"
-#import "IPCMediaLibrary.h"
 #import "IPCCommon.h"
 #import "IPCDeviceProfile.h"
 #import "IPCShellHost.h"
+#import "IPCMenuBuilder.h"
 
-static NSString *IPCSongCountString(NSInteger n) {
-    if (n <= 0) return @"No Songs";
-    if (n == 1) return @"1 Song";
-    return [NSString stringWithFormat:@"%d Songs", (int)n];
-}
+
 
 @implementation IPCClassicRootViewController
 
@@ -29,6 +25,7 @@ static NSString *IPCSongCountString(NSInteger n) {
     if (self) {
         _exitDelegate = delegate;
         _audio = [IPCAudioController shared];
+        _menuBuilder = [[IPCMenuBuilder alloc] initWithAudio:_audio];
         _screens = [[NSMutableArray alloc] init];
         [[IPCSettings shared] load];
     }
@@ -39,8 +36,11 @@ static NSString *IPCSongCountString(NSInteger n) {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_timer invalidate];
     [_rootScreen release];
+    [_menuBuilder release];
     [_screens release];
     [_viewport release];
+    [_wheelInput stop];
+    [_wheelInput release];
     [_wheel release];
     [super dealloc];
 }
@@ -56,11 +56,6 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)viewDidLoad {
-    IPCLibraryLog(@"root: viewDidLoad");
-    [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(hidTouchMoved:)
-                                                 name:IPCHIDTouchNotification
-                                               object:nil];
     [super viewDidLoad];
 
     _viewport = [[IPCClassicView alloc] initWithFrame:CGRectZero];
@@ -69,6 +64,8 @@ static NSString *IPCSongCountString(NSInteger n) {
     _wheel = [[IPCWheelControlView alloc] initWithFrame:CGRectZero];
     _wheel.delegate = self;
     if (IPCClassicOSMode()) _wheel.userInteractionEnabled = NO;
+    _wheelInput = [[IPCWheelInputController alloc] initWithWheel:_wheel delegate:self];
+    _wheelInput.enabled = [[IPCShellRuntime shared] isShellMode];
     [self.view addSubview:_viewport];
     [self.view addSubview:_wheel];
 
@@ -105,7 +102,6 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)viewWillAppear:(BOOL)animated {
-    IPCLibraryLog(@"root: viewWillAppear");
     [super viewWillAppear:animated];
     if ([[UIApplication sharedApplication] respondsToSelector:@selector(setStatusBarHidden:animated:)])
         [[UIApplication sharedApplication] setStatusBarHidden:YES animated:NO];
@@ -123,6 +119,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)stop {
+    [_wheelInput stop];
     [_timer invalidate]; _timer = nil;
     [self saveUiContext:nil];
     [_audio savePlaybackState];
@@ -221,80 +218,92 @@ static NSString *IPCSongCountString(NSInteger n) {
     [_viewport setNeedsDisplay];
 }
 
+- (NSArray *)itemsForScreen:(IPCMenuScreen *)screen {
+    NSString *title = screen.title;
+    NSUInteger i;
+
+    // A library reload can invalidate the array captured when the screen was
+    // built. Re-derive group screens from the current library by title.
+    if (screen.kind == IPCMenuScreenKindPlaylistSongs) {
+        for (i = 0; i < [_audio.playlists count]; i++) {
+            NSDictionary *g = [_audio.playlists objectAtIndex:i];
+            if ([[g objectForKey:@"title"] isEqualToString:title])
+                return [g objectForKey:@"items"];
+        }
+    } else if (screen.kind == IPCMenuScreenKindArtistAlbums ||
+               screen.kind == IPCMenuScreenKindSongs) {
+        if (screen.kind == IPCMenuScreenKindSongs &&
+            ([title isEqualToString:@"Songs"] || [title isEqualToString:@"All Songs"]))
+            return _audio.songs;
+        for (i = 0; i < [_audio.artists count]; i++) {
+            NSDictionary *g = [_audio.artists objectAtIndex:i];
+            if ([[g objectForKey:@"title"] isEqualToString:title])
+                return [g objectForKey:@"items"];
+        }
+        if (screen.kind == IPCMenuScreenKindSongs) return _audio.songs;
+    } else if (screen.kind == IPCMenuScreenKindAlbumSongs) {
+        for (i = 0; i < [_audio.albums count]; i++) {
+            NSDictionary *g = [_audio.albums objectAtIndex:i];
+            if ([[g objectForKey:@"title"] isEqualToString:title])
+                return [g objectForKey:@"items"];
+        }
+    }
+    return screen.payload;
+}
+
 - (void)refreshCurrentLibraryScreen {
     IPCMenuScreen *cur = [self currentScreen];
     if (!cur) return;
-    NSString *title = cur.title;
-    NSInteger sel = cur.selectedIndex;
+    NSInteger selection = cur.selectedIndex;
     IPCMenuScreen *fresh = nil;
 
-    if ([title isEqualToString:@"iPod"]) {
-        fresh = [self buildRootScreen];
+    switch (cur.kind) {
+    case IPCMenuScreenKindRoot:
+        fresh = [_menuBuilder rootScreen];
         [_rootScreen release];
         _rootScreen = [fresh retain];
-    } else if ([title isEqualToString:@"Music"]) {
-        fresh = [self buildMusicScreen];
-    } else if ([title isEqualToString:@"Playlists"]) {
-        fresh = [self buildPlaylistsScreen];
-    } else if ([title isEqualToString:@"Artists"]) {
-        fresh = [self buildArtistsScreen];
-    } else if ([title isEqualToString:@"Albums"]) {
-        fresh = [self buildAlbumsScreen];
-    } else if ([title isEqualToString:@"Songs"] || [title isEqualToString:@"All Songs"]) {
-        fresh = [self buildSongsScreen:title items:_audio.songs];
-    } else if ([title isEqualToString:@"Settings"]) {
-        fresh = [self buildSettingsScreen];
-    } else if ([title isEqualToString:@"About"]) {
-        fresh = [self buildAboutScreen];
-    } else if (cur.rowHeight >= IPC_LIST_ROW_H) {
-        IPCMenuRow *first = [cur rowAt:0];
-        if (first.style == IPCMenuRowStyleMusicNote) {
-            NSUInteger i;
-            for (i = 0; i < [_audio.artists count]; i++) {
-                NSDictionary *g = [_audio.artists objectAtIndex:i];
-                if ([[g objectForKey:@"title"] isEqualToString:title]) {
-                    fresh = [self buildArtistAlbumsScreen:title
-                                                    items:[g objectForKey:@"items"]];
-                    break;
-                }
-            }
-        } else if (first.style == IPCMenuRowStyleAlbum) {
-            NSUInteger i;
-            for (i = 0; i < [_audio.playlists count]; i++) {
-                NSDictionary *g = [_audio.playlists objectAtIndex:i];
-                if ([[g objectForKey:@"title"] isEqualToString:title]) {
-                    fresh = [self buildPlaylistSongsScreen:title
-                                                     items:[g objectForKey:@"items"]];
-                    break;
-                }
-            }
-        } else if (first.style == IPCMenuRowStyleSong) {
-            // Artist -> All Songs uses the artist's name as the screen title.
-            NSUInteger i;
-            for (i = 0; i < [_audio.artists count]; i++) {
-                NSDictionary *g = [_audio.artists objectAtIndex:i];
-                if ([[g objectForKey:@"title"] isEqualToString:title]) {
-                    fresh = [self buildSongsScreen:title
-                                             items:[g objectForKey:@"items"]];
-                    break;
-                }
-            }
-        }
-    } else {
-        NSUInteger i;
-        for (i = 0; i < [_audio.albums count]; i++) {
-            NSDictionary *g = [_audio.albums objectAtIndex:i];
-            if ([[g objectForKey:@"title"] isEqualToString:title]) {
-                fresh = [self buildAlbumSongsScreen:title
-                                              items:[g objectForKey:@"items"]];
-                break;
-            }
-        }
+        break;
+    case IPCMenuScreenKindMusic:
+        fresh = [_menuBuilder musicScreen];
+        break;
+    case IPCMenuScreenKindPlaylists:
+        fresh = [_menuBuilder playlistsScreen];
+        break;
+    case IPCMenuScreenKindPlaylistSongs:
+        fresh = [_menuBuilder playlistSongsScreenWithTitle:cur.title
+                                                     items:[self itemsForScreen:cur]];
+        break;
+    case IPCMenuScreenKindArtists:
+        fresh = [_menuBuilder artistsScreen];
+        break;
+    case IPCMenuScreenKindArtistAlbums:
+        fresh = [_menuBuilder artistAlbumsScreenWithTitle:cur.title
+                                                    items:[self itemsForScreen:cur]];
+        break;
+    case IPCMenuScreenKindAlbums:
+        fresh = [_menuBuilder albumsScreen];
+        break;
+    case IPCMenuScreenKindAlbumSongs:
+        fresh = [_menuBuilder albumSongsScreenWithTitle:cur.title
+                                                  items:[self itemsForScreen:cur]];
+        break;
+    case IPCMenuScreenKindSongs:
+        fresh = [_menuBuilder songsScreenWithTitle:cur.title
+                                            items:[self itemsForScreen:cur]
+                                             kind:IPCMenuScreenKindSongs];
+        break;
+    case IPCMenuScreenKindSettings:
+        fresh = [_menuBuilder settingsScreen];
+        break;
+    case IPCMenuScreenKindAbout:
+        fresh = [_menuBuilder aboutScreen];
+        break;
     }
 
     if (!fresh) return;
-    NSInteger n = (NSInteger)[fresh count];
-    if (n > 0) fresh.selectedIndex = (NSInteger)IPCClamp(sel, 0, n - 1);
+    NSInteger count = (NSInteger)[fresh count];
+    if (count > 0)
+        fresh.selectedIndex = (NSInteger)IPCClamp(selection, 0, count - 1);
     if ([_screens count]) [_screens removeLastObject];
     [_screens addObject:fresh];
     [_viewport setScreen:fresh resetScroll:NO];
@@ -304,7 +313,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 
 - (void)rebuildScreens {
     [_rootScreen release];
-    _rootScreen = [[self buildRootScreen] retain];
+    _rootScreen = [[_menuBuilder rootScreen] retain];
     [_screens removeAllObjects];
     [_screens addObject:_rootScreen];
     [self setCoverFlowActive:NO];
@@ -312,291 +321,6 @@ static NSString *IPCSongCountString(NSInteger n) {
     [_viewport setScreen:_rootScreen resetScroll:YES];
     [_viewport setPreviewArtItems:[self libraryCoverItems]];
     [self refreshPreview];
-}
-
-- (IPCMenuScreen *)buildRootScreen {
-    IPCMenuScreen *s = [IPCMenuScreen screen:@"iPod"];
-    IPCMenuRow *r;
-    r = [IPCMenuRow row:@"Music" action:IPCMenuActionPush];
-    r.chevron = YES; r.nextScreen = [self buildMusicScreen]; [s add:r];
-    r = [IPCMenuRow row:@"Settings" action:IPCMenuActionPush];
-    r.chevron = YES; r.nextScreen = [self buildSettingsScreen]; [s add:r];
-    [s add:[IPCMenuRow row:@"Shuffle Songs" action:IPCMenuActionShuffleAll]];
-    [s add:[IPCMenuRow row:@"Now Playing" action:IPCMenuActionNowPlaying]];
-    return s;
-}
-
-- (IPCMenuScreen *)buildMusicScreen {
-    IPCMenuScreen *s = [IPCMenuScreen screen:@"Music"];
-    IPCMenuRow *r;
-    [s add:[IPCMenuRow row:@"Cover Flow" action:IPCMenuActionCoverFlow]];
-    r = [IPCMenuRow row:@"Playlists" action:IPCMenuActionPush];
-    r.chevron = YES; r.nextScreen = [self buildPlaylistsScreen];
-    [s add:r];
-    r = [IPCMenuRow row:@"Artists" action:IPCMenuActionPush];
-    r.chevron = YES; r.nextScreen = [self buildArtistsScreen];
-    [s add:r];
-    r = [IPCMenuRow row:@"Albums" action:IPCMenuActionPush];
-    r.chevron = YES; r.nextScreen = [self buildAlbumsScreen];
-    [s add:r];
-    r = [IPCMenuRow row:@"Songs" action:IPCMenuActionPush];
-    r.chevron = YES; r.nextScreen = [self buildSongsScreen:@"Songs" items:_audio.songs];
-    [s add:r];
-    return s;
-}
-
-- (IPCMenuScreen *)buildSongsScreen:(NSString *)title items:(NSArray *)items {
-    IPCMenuScreen *s = [IPCMenuScreen screen:title];
-    s.fullWidth = YES;
-    s.rowHeight = IPC_LIST_ROW_H;
-    s.showsSeparators = YES;
-    if (![items count]) {
-        [s add:[IPCMenuRow row:@"No Music" subtitle:@"Sync with iTunes"
-                       action:IPCMenuActionNone chevron:NO]];
-        return s;
-    }
-    NSUInteger i;
-    for (i = 0; i < [items count]; i++) {
-        IPCMediaItem *it = [items objectAtIndex:i];
-        IPCMenuRow *r = [IPCMenuRow row:[it displayTitle] subtitle:[it displayArtist]
-                                 action:IPCMenuActionPlayItem chevron:NO];
-        r.payload = it;
-        r.style = IPCMenuRowStyleSong;
-        [s add:r];
-    }
-    return s;
-}
-
-- (IPCMenuScreen *)buildPlaylistsScreen {
-    IPCMenuScreen *s = [IPCMenuScreen screen:@"Playlists"];
-    s.fullWidth = YES;
-    s.rowHeight = IPC_LIST_ROW_H;
-    s.showsSeparators = YES;
-
-    NSArray *groups = _audio.playlists ? _audio.playlists : [NSArray array];
-    if (![groups count]) {
-        [s add:[IPCMenuRow row:@"No Playlists" action:IPCMenuActionNone]];
-        return s;
-    }
-    NSUInteger i;
-    for (i = 0; i < [groups count]; i++) {
-        NSDictionary *g = [groups objectAtIndex:i];
-        NSArray *items = [g objectForKey:@"items"];
-        NSString *name = [g objectForKey:@"title"];
-        IPCMenuRow *r = [IPCMenuRow row:name
-                                subtitle:IPCSongCountString((NSInteger)[items count])
-                                  action:IPCMenuActionPush chevron:YES];
-        r.payload = items;
-        r.style = IPCMenuRowStylePlaylist;
-        r.nextScreen = [self buildPlaylistSongsScreen:name items:items];
-        [s add:r];
-    }
-    return s;
-}
-
-- (IPCMenuScreen *)buildPlaylistSongsScreen:(NSString *)title items:(NSArray *)items {
-    IPCMenuScreen *s = [IPCMenuScreen screen:title];
-    s.fullWidth = YES;
-    s.rowHeight = IPC_LIST_ROW_H;
-    s.showsSeparators = YES;
-    if (![items count]) {
-        [s add:[IPCMenuRow row:@"No Songs" action:IPCMenuActionNone]];
-        return s;
-    }
-    NSUInteger i;
-    for (i = 0; i < [items count]; i++) {
-        IPCMediaItem *it = [items objectAtIndex:i];
-        IPCMenuRow *r = [IPCMenuRow row:[it displayTitle]
-                                subtitle:[it displayArtist]
-                                  action:IPCMenuActionPlayItem chevron:NO];
-        r.payload = it;
-        r.style = IPCMenuRowStyleAlbum; // 44 px artwork tile + title/artist
-        [s add:r];
-    }
-    return s;
-}
-
-- (IPCMenuScreen *)buildArtistsScreen {
-    IPCMenuScreen *s = [IPCMenuScreen screen:@"Artists"];
-    s.fullWidth = YES;
-    s.rowHeight = IPC_ROW_H;
-    s.showsSeparators = NO;
-
-    IPCMenuRow *all = [IPCMenuRow row:@"All Albums" action:IPCMenuActionPush chevron:YES];
-    all.nextScreen = [self buildAlbumsScreen];
-    all.style = IPCMenuRowStyleMenu;
-    [s add:all];
-
-    NSArray *groups = _audio.artists ? _audio.artists : [NSArray array];
-    NSUInteger i;
-    for (i = 0; i < [groups count]; i++) {
-        NSDictionary *g = [groups objectAtIndex:i];
-        NSArray *items = [g objectForKey:@"items"];
-        NSString *name = [g objectForKey:@"title"];
-        IPCMenuRow *r = [IPCMenuRow row:name action:IPCMenuActionPush chevron:YES];
-        r.payload = items;
-        r.style = IPCMenuRowStyleMenu;
-        r.nextScreen = [self buildArtistAlbumsScreen:name items:items];
-        [s add:r];
-    }
-    return s;
-}
-
-- (IPCMenuScreen *)buildArtistAlbumsScreen:(NSString *)artist items:(NSArray *)items {
-    IPCMenuScreen *s = [IPCMenuScreen screen:artist];
-    s.fullWidth = YES;
-    s.rowHeight = IPC_LIST_ROW_H;
-    s.showsSeparators = YES;
-
-    IPCMenuRow *all = [IPCMenuRow row:@"All Songs"
-                             subtitle:IPCSongCountString((NSInteger)[items count])
-                               action:IPCMenuActionPush chevron:YES];
-    all.style = IPCMenuRowStyleMusicNote;
-    all.nextScreen = [self buildSongsScreen:artist items:items];
-    [s add:all];
-
-    NSArray *groups = [IPCMediaLibrary group:items by:@"album"];
-    NSUInteger i;
-    for (i = 0; i < [groups count]; i++) {
-        NSDictionary *g = [groups objectAtIndex:i];
-        NSArray *albumItems = [g objectForKey:@"items"];
-        NSString *album = [g objectForKey:@"title"];
-        IPCMenuRow *r = [IPCMenuRow row:album
-                                subtitle:IPCSongCountString((NSInteger)[albumItems count])
-                                  action:IPCMenuActionPush chevron:YES];
-        r.payload = albumItems;
-        r.style = IPCMenuRowStyleAlbum;
-        r.nextScreen = [self buildAlbumSongsScreen:album items:albumItems];
-        [s add:r];
-    }
-    return s;
-}
-
-- (IPCMenuScreen *)buildAlbumsScreen {
-    IPCMenuScreen *s = [IPCMenuScreen screen:@"Albums"];
-    s.fullWidth = YES;
-    s.rowHeight = IPC_LIST_ROW_H;
-    s.showsSeparators = YES;
-
-    IPCMenuRow *all = [IPCMenuRow row:@"All Songs"
-                             subtitle:IPCSongCountString((NSInteger)[[_audio songs] count])
-                               action:IPCMenuActionPush chevron:YES];
-    all.style = IPCMenuRowStyleMusicNote;
-    all.nextScreen = [self buildSongsScreen:@"All Songs" items:_audio.songs];
-    [s add:all];
-
-    NSArray *groups = _audio.albums ? _audio.albums : [NSArray array];
-    NSUInteger i;
-    for (i = 0; i < [groups count]; i++) {
-        NSDictionary *g = [groups objectAtIndex:i];
-        NSArray *items = [g objectForKey:@"items"];
-        NSString *album = [g objectForKey:@"title"];
-        IPCMediaItem *first = [items count] ? [items objectAtIndex:0] : nil;
-        NSString *subtitle = [first.albumArtist length]
-            ? first.albumArtist : (first ? [first displayArtist] : @"");
-        IPCMenuRow *r = [IPCMenuRow row:album
-                                subtitle:subtitle
-                                  action:IPCMenuActionPush chevron:YES];
-        r.payload = items;
-        r.style = IPCMenuRowStyleAlbum;
-        r.nextScreen = [self buildAlbumSongsScreen:album items:items];
-        [s add:r];
-    }
-    return s;
-}
-
-- (IPCMenuScreen *)buildAlbumSongsScreen:(NSString *)title items:(NSArray *)items {
-    IPCMenuScreen *s = [IPCMenuScreen screen:title];
-    s.fullWidth = YES;
-    s.rowHeight = IPC_ROW_H;
-    s.showsSeparators = NO;
-    if (![items count]) {
-        [s add:[IPCMenuRow row:@"No Songs" action:IPCMenuActionNone]];
-        return s;
-    }
-    NSUInteger i;
-    for (i = 0; i < [items count]; i++) {
-        IPCMediaItem *it = [items objectAtIndex:i];
-        IPCMenuRow *r = [IPCMenuRow row:[it displayTitle]
-                                  action:IPCMenuActionPlayItem chevron:NO];
-        r.payload = it;
-        r.style = IPCMenuRowStyleSongCompact;
-        [s add:r];
-    }
-    return s;
-}
-
-- (IPCMenuScreen *)buildGroupsScreen:(NSString *)title groups:(NSArray *)groups {
-    IPCMenuScreen *s = [IPCMenuScreen screen:title];
-    s.fullWidth = YES;
-    if (![groups count]) { [s add:[IPCMenuRow row:@"No Music" subtitle:@"Sync with iTunes" action:IPCMenuActionNone chevron:NO]]; return s; }
-    NSUInteger i;
-    for (i = 0; i < [groups count]; i++) {
-        NSDictionary *g = [groups objectAtIndex:i];
-        NSArray *items = [g objectForKey:@"items"];
-        IPCMenuRow *r = [IPCMenuRow row:[g objectForKey:@"title"]
-                                subtitle:[NSString stringWithFormat:@"%d Songs", (int)[items count]]
-                                 action:IPCMenuActionPush chevron:YES];
-        r.payload = items;
-        [s add:r];
-    }
-    return s;
-}
-
-- (IPCMenuScreen *)buildSettingsScreen {
-    IPCSettings *st = [IPCSettings shared];
-    BOOL shell = [[IPCShellRuntime shared] isShellMode];
-    BOOL stage2Installed = [[NSFileManager defaultManager]
-        fileExistsAtPath:@"/Library/ClassicTouch/SpringBoard-shell.plist"];
-    BOOL stockAvailable = [[NSFileManager defaultManager]
-        fileExistsAtPath:@"/System/Library/CoreServices/SpringBoard.app/SpringBoard"];
-    IPCMenuScreen *s = [IPCMenuScreen screen:@"Settings"];
-    s.fullWidth = YES;
-    IPCMenuRow *r;
-    r = [IPCMenuRow row:@"About" action:IPCMenuActionAbout]; r.chevron = YES; [s add:r];
-    r = [IPCMenuRow row:@"Cover Flow" subtitle:[st coverFlowTitle] action:IPCMenuActionCycleCoverFlow chevron:YES]; [s add:r];
-    r = [IPCMenuRow row:@"Click Wheel Size" subtitle:[st wheelSizeTitle] action:IPCMenuActionWheelSize chevron:YES]; [s add:r];
-    r = [IPCMenuRow row:@"Click Wheel Sensitivity" subtitle:[st wheelSensitivityTitle] action:IPCMenuActionWheelSensitivity chevron:YES]; [s add:r];
-    r = [IPCMenuRow row:@"Click Wheel Sound" subtitle:(st.clickSoundEnabled ? @"On" : @"Off") action:IPCMenuActionToggleClick chevron:YES]; [s add:r];
-    r = [IPCMenuRow row:@"Vibrate" subtitle:(st.vibrateEnabled ? @"On" : @"Off") action:IPCMenuActionToggleVibrate chevron:YES]; [s add:r];
-    r = [IPCMenuRow row:@"Split Screen Mode" subtitle:(st.splitScreenEnabled ? @"On" : @"Off") action:IPCMenuActionToggleSplit chevron:YES]; [s add:r];
-    if (shell) {
-        r = [IPCMenuRow row:@"Standby" subtitle:[st standbyTitle] action:IPCMenuActionCycleStandby chevron:YES];
-        [s add:r];
-    }
-    r = [IPCMenuRow row:@"Rescan Library" action:IPCMenuActionRescan chevron:YES]; [s add:r];
-    r = [IPCMenuRow row:@"Reset Settings" action:IPCMenuActionResetSettings chevron:YES]; [s add:r];
-
-    if (shell) {
-        r = [IPCMenuRow row:@"Restart ClassicOS" action:IPCMenuActionRestartClassicOS chevron:YES];
-        [s add:r];
-        if (stockAvailable) {
-            r = [IPCMenuRow row:@"Exit to Stock iOS" action:IPCMenuActionExitToStock chevron:YES];
-            [s add:r];
-        }
-        r = [IPCMenuRow row:@"Restart Device" action:IPCMenuActionRebootDevice chevron:YES];
-        [s add:r];
-        r = [IPCMenuRow row:@"Power Off" action:IPCMenuActionPowerOffDevice chevron:YES];
-        [s add:r];
-    } else {
-        r = [IPCMenuRow row:@"Exit to SpringBoard" action:IPCMenuActionExit chevron:YES];
-        [s add:r];
-        if (stage2Installed) {
-            r = [IPCMenuRow row:@"Return to ClassicOS" action:IPCMenuActionReturnToClassicOS chevron:YES];
-            [s add:r];
-        }
-    }
-    return s;
-}
-
-- (IPCMenuScreen *)buildAboutScreen {
-    IPCMenuScreen *s = [IPCMenuScreen screen:@"About"];
-    s.fullWidth = YES;
-    [s add:[IPCMenuRow row:@"ClassicTouch" subtitle:@"iPod Classic UI v1" action:IPCMenuActionNone chevron:NO]];
-    [s add:[IPCMenuRow row:@"Target" subtitle:@"iPhone OS 3.1.3 / armv6" action:IPCMenuActionNone chevron:NO]];
-    [s add:[IPCMenuRow row:@"Audio" subtitle:[_audio engineName] action:IPCMenuActionNone chevron:NO]];
-    [s add:[IPCMenuRow row:@"Songs" subtitle:[NSString stringWithFormat:@"%d", (int)[[_audio songs] count]] action:IPCMenuActionNone chevron:NO]];
-    return s;
 }
 
 #pragma mark - Navigation / actions
@@ -626,13 +350,6 @@ static NSString *IPCSongCountString(NSInteger n) {
     switch (row.action) {
         case IPCMenuActionPush:
             if (row.nextScreen) [self pushScreen:row.nextScreen];
-            else if ([row.payload isKindOfClass:[NSDictionary class]]) {
-                NSDictionary *g = row.payload;
-                [self pushScreen:[self buildGroupsScreen:[g objectForKey:@"title"]
-                                                  groups:[g objectForKey:@"groups"]]];
-            } else if ([row.payload isKindOfClass:[NSArray class]]) {
-                [self pushScreen:[self buildSongsScreen:row.title items:row.payload]];
-            }
             break;
         case IPCMenuActionPlayItem: {
             NSMutableArray *items = [NSMutableArray array];
@@ -655,35 +372,35 @@ static NSString *IPCSongCountString(NSInteger n) {
             break;
         case IPCMenuActionCoverFlow: [self openCoverFlow]; break;
         case IPCMenuActionRescan: [_audio reloadLibrary]; [self rebuildScreens]; break;
-        case IPCMenuActionAbout: [self pushScreen:[self buildAboutScreen]]; break;
+        case IPCMenuActionAbout: [self pushScreen:[_menuBuilder aboutScreen]]; break;
         case IPCMenuActionWheelSize:
             [st cycleWheelSize]; [self applySettings];
-            [self replaceCurrentScreen:[self buildSettingsScreen]]; break;
+            [self replaceCurrentScreen:[_menuBuilder settingsScreen]]; break;
         case IPCMenuActionWheelSensitivity:
             [st cycleWheelSensitivity]; [self applySettings];
-            [self replaceCurrentScreen:[self buildSettingsScreen]]; break;
+            [self replaceCurrentScreen:[_menuBuilder settingsScreen]]; break;
         case IPCMenuActionToggleVibrate:
             st.vibrateEnabled = !st.vibrateEnabled; [st save]; [self applySettings];
-            [self replaceCurrentScreen:[self buildSettingsScreen]]; break;
+            [self replaceCurrentScreen:[_menuBuilder settingsScreen]]; break;
         case IPCMenuActionToggleClick:
             st.clickSoundEnabled = !st.clickSoundEnabled; [st save]; [self applySettings];
             if (st.clickSoundEnabled) [[IPCFeedback shared] playButtonDown];
-            [self replaceCurrentScreen:[self buildSettingsScreen]]; break;
+            [self replaceCurrentScreen:[_menuBuilder settingsScreen]]; break;
         case IPCMenuActionToggleSplit:
             st.splitScreenEnabled = !st.splitScreenEnabled; [st save];
-            [self replaceCurrentScreen:[self buildSettingsScreen]]; break;
+            [self replaceCurrentScreen:[_menuBuilder settingsScreen]]; break;
         case IPCMenuActionCycleCoverFlow:
-            [st cycleCoverFlow]; [self replaceCurrentScreen:[self buildSettingsScreen]]; break;
+            [st cycleCoverFlow]; [self replaceCurrentScreen:[_menuBuilder settingsScreen]]; break;
         case IPCMenuActionResetSettings:
             [st resetSettings]; [self applySettings];
-            [self replaceCurrentScreen:[self buildSettingsScreen]]; break;
+            [self replaceCurrentScreen:[_menuBuilder settingsScreen]]; break;
         case IPCMenuActionTogglePlay: [_audio togglePlayPause]; break;
         case IPCMenuActionNext: [_audio next]; break;
         case IPCMenuActionPrevious: [_audio previous]; break;
         case IPCMenuActionCycleStandby:
             [st cycleStandby];
             [[IPCShellRuntime shared] reloadStandby];
-            [self replaceCurrentScreen:[self buildSettingsScreen]]; break;
+            [self replaceCurrentScreen:[_menuBuilder settingsScreen]]; break;
         case IPCMenuActionRestartClassicOS: [self requestRestartClassicOS]; break;
         case IPCMenuActionExitToStock: [self requestExitToStock]; break;
         case IPCMenuActionRebootDevice: [self requestRebootDevice]; break;
@@ -759,103 +476,6 @@ static NSString *IPCSongCountString(NSInteger n) {
 
 - (void)audioChanged:(NSNotification *)n { [self refreshFromAudio]; }
 
-- (void)hidTouchMoved:(NSNotification *)n {
-    NSDictionary *d = [n userInfo];
-    float x = [[d objectForKey:@"x"] floatValue];
-    float y = [[d objectForKey:@"y"] floatValue];
-    int phase = [[d objectForKey:@"phase"] intValue];
-    CGPoint p = CGPointMake(x, y);
-
-    // Any touch wakes a blanked/dimmed screen. The waking touch is swallowed
-    // so the user does not accidentally press a wheel zone.
-    if ([[IPCShellRuntime shared] noteUserActivity]) return;
-
-    if (phase == 0) {
-        _hidDownPoint = p;
-        _hidHadMove = NO;
-        _hidScrollLast = p;
-        // Only a touch that starts on the wheel can tap/scroll. A touch that
-        // starts on the centre button may tap Select but must not rotate.
-        IPCWheelZone downZone = [_wheel zoneForHIDPoint:p];
-        _hidScrollValid = (downZone != IPCWheelZoneNone);
-        _hidScrollRing = (downZone != IPCWheelZoneNone &&
-                          downZone != IPCWheelZoneSelect);
-        _hidScrollAccum = 0.0f;
-        _hidDragMarked = NO;
-        [_wheel showHIDPressAtPoint:p];
-        return;
-    }
-    if (phase == 1) {
-        if (_hidScrollValid && !_hidHadMove) [_wheel tapHIDAtPoint:p];
-        else [_wheel clearHIDPress];
-        _hidScrollValid = NO;
-        _hidScrollRing = NO;
-        _hidScrollAccum = 0.0f;
-        return;
-    }
-    if (phase != 6 || !_hidScrollRing || !_wheel) return;
-
-    CGRect wr = [_wheel wheelRect];
-    CGPoint center = [_wheel convertPoint:
-        CGPointMake(CGRectGetMidX(wr), CGRectGetMidY(wr)) toView:nil];
-    float wheelRadius = wr.size.width * 0.5f;
-
-    // The centre button is not a scroll surface. Once a ring drag has started,
-    // drifting slightly outside the ring keeps scrolling instead of sticking.
-    IPCWheelZone zone = [_wheel zoneForHIDPoint:p];
-    if (zone == IPCWheelZoneSelect) {
-        _hidScrollLast = p;
-        return;
-    }
-
-    // Any ring movement beyond a tap slop is a drag, even if it does not
-    // cross a detent. Without this the release is treated as a cardinal tap.
-    if (!_hidHadMove && hypotf(p.x - _hidDownPoint.x, p.y - _hidDownPoint.y) > 12.0f)
-        _hidHadMove = YES;
-    if (!_hidDragMarked) {
-        _hidDragMarked = YES;
-        [_wheel clearHIDPress];
-    }
-
-    float a1 = atan2f(_hidScrollLast.y - center.y, _hidScrollLast.x - center.x);
-    float a2 = atan2f(p.y - center.y, p.x - center.x);
-    float delta = a2 - a1;
-    if (delta > (float)M_PI) delta -= 2.0f * (float)M_PI;
-    if (delta < -(float)M_PI) delta += 2.0f * (float)M_PI;
-    _hidScrollLast = p;
-
-    // Normalise by the radius the finger is tracing. Without this the same
-    // movement is fast near the centre and slow near the rim, which users feel
-    // as "sometimes it goes too much, sometimes not". Mid-ring = 0.68 * R.
-    float ref = wheelRadius * 0.68f;
-    if (ref < 1.0f) ref = 1.0f;
-    float radius = hypotf(p.x - center.x, p.y - center.y);
-    float norm = radius / ref;
-    if (norm < 0.75f) norm = 0.75f;
-    if (norm > 1.25f) norm = 1.25f;
-    _hidScrollAccum += delta * norm;
-
-    // Detent size follows the on-device Click Wheel Sensitivity setting. With
-    // radius normalisation this is roughly 26-43 px of finger travel per row.
-    float kDetent;
-    switch (_wheel.sensitivity) {
-        case IPCWheelSensitivityVeryLow: kDetent = 0.72f; break;
-        case IPCWheelSensitivityLow:     kDetent = 0.64f; break;
-        case IPCWheelSensitivityHigh:    kDetent = 0.48f; break;
-        default:                         kDetent = 0.56f; break;
-    }
-    while (_hidScrollAccum >= kDetent) {
-        _hidHadMove = YES;
-        [self wheelDidRotateForward:_wheel];
-        _hidScrollAccum -= kDetent;
-    }
-    while (_hidScrollAccum <= -kDetent) {
-        _hidHadMove = YES;
-        [self wheelDidRotateBackward:_wheel];
-        _hidScrollAccum += kDetent;
-    }
-}
-
 - (void)libraryChanged:(NSNotification *)n {
     // The library often finishes loading after the first screen was built.
     // Refresh in place instead of returning early or resetting navigation.
@@ -919,10 +539,45 @@ static NSString *IPCSongCountString(NSInteger n) {
     [_viewport setNeedsDisplay];
 }
 
+#pragma mark - IPCWheelInputDelegate
+
+- (BOOL)wheelInputShouldConsumeForWake {
+    return [[IPCShellRuntime shared] noteUserActivity];
+}
+
+- (void)wheelInputDidScrollForward {
+    [self wheelDidRotateForward:_wheel];
+}
+
+- (void)wheelInputDidScrollBackward {
+    [self wheelDidRotateBackward:_wheel];
+}
+
+- (void)wheelInputDidTapZone:(IPCWheelZone)zone {
+    switch (zone) {
+        case IPCWheelZoneMenu:
+            [self wheelDidTapMenu:_wheel];
+            break;
+        case IPCWheelZoneSelect:
+            [self wheelDidTapSelect:_wheel];
+            break;
+        case IPCWheelZonePrevious:
+            [self wheelDidTapPrevious:_wheel];
+            break;
+        case IPCWheelZoneNext:
+            [self wheelDidTapNext:_wheel];
+            break;
+        case IPCWheelZonePlayPause:
+            [self wheelDidTapPlayPause:_wheel];
+            break;
+        default:
+            break;
+    }
+}
+
 #pragma mark - IPCWheelControlDelegate
 
 - (void)wheelDidRotateForward:(IPCWheelControlView *)wheel {
-    if (IPCHIDTraceEnabled()) IPCLibraryLog(@"root: rotate forward");
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];
@@ -937,7 +592,6 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)wheelDidRotateBackward:(IPCWheelControlView *)wheel {
-    if (IPCHIDTraceEnabled()) IPCLibraryLog(@"root: rotate backward");
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:-1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];
@@ -1032,7 +686,6 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)wheelDidTapSelect:(IPCWheelControlView *)wheel {
-    if (IPCHIDDebugEnabled()) IPCLibraryLog(@"root: tap select");
     if (_viewport.nowPlaying) { [_viewport nowPlayingSelect]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         [self playCoverFlowAlbumSelection];

@@ -10,34 +10,6 @@
 + (BOOL)assetURLSupported;
 @end
 
-static void IPCLibLog(NSString *message) {
-    if (!IPCDebugEnabled()) return;
-    NSString *path = @"/tmp/classictouch-library.log";
-    NSString *line = [message stringByAppendingString:@"\n"];
-    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
-    if (!fh) {
-        [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-    } else {
-        [fh seekToEndOfFile];
-        [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
-        [fh closeFile];
-    }
-}
-
-BOOL IPCDebugEnabled(void) {
-    static int enabled = -1;
-    if (enabled < 0) {
-        NSFileManager *fm = [NSFileManager defaultManager];
-        enabled = ([fm fileExistsAtPath:@"/var/mobile/Library/ClassicTouch/debug"] ||
-                   [fm fileExistsAtPath:@"/var/mobile/Library/ClassicTouch/hid-debug"] ||
-                   [fm fileExistsAtPath:@"/Library/ClassicTouch/debug"] ||
-                   [fm fileExistsAtPath:@"/Library/ClassicTouch/hid-debug"]);
-    }
-    return enabled != 0;
-}
-
-void IPCLibraryLog(NSString *message) { IPCLibLog(message); }
-
 @implementation IPCMediaLibrary
 
 static unsigned int IPCID3Synchsafe(const unsigned char *p) {
@@ -129,7 +101,6 @@ static id IPCValue(id obj, NSString *key) {
 
 + (IPCMediaItem *)wrap:(MPMediaItem *)mi {
     if (!mi) return nil;
-    IPCLibLog(@"wrap: enter");
     IPCMediaItem *it = [[[IPCMediaItem alloc] init] autorelease];
     id v = IPCValue(mi, MPMediaItemPropertyTitle);
     it.title = ([v isKindOfClass:[NSString class]] ? v : @"Unknown");
@@ -144,9 +115,7 @@ static id IPCValue(id obj, NSString *key) {
     v = IPCValue(mi, MPMediaItemPropertyPersistentID);
     if (v) it.persistentID = [v unsignedLongLongValue];
     it.nativeItem = mi;
-    IPCLibLog(@"wrap: fileurl");
     it.fileURL = [self fileURLForMediaItem:mi];
-    IPCLibLog(@"wrap: done");
     return it;
 }
 
@@ -192,7 +161,6 @@ static id IPCValue(id obj, NSString *key) {
     static NSDictionary *index = nil;
     @synchronized (self) {
         if (index) return index;
-        IPCLibLog(@"index: start");
         NSMutableDictionary *map = [NSMutableDictionary dictionary];
         NSString *root = @"/var/mobile/Media/iTunes_Control/Music";
         NSFileManager *fm = [NSFileManager defaultManager];
@@ -229,41 +197,34 @@ static id IPCValue(id obj, NSString *key) {
             AudioFileClose(af);
         }
         index = [map copy];
-        IPCLibLog([NSString stringWithFormat:@"index: done keys=%d", (int)[index count]]);
         return index;
     }
 }
 
 + (NSURL *)fileURLForMediaItem:(id)mi {
-    IPCLibLog(@"fileURL: enter");
 
     // Asking MPMediaItem for assetURL/private path keys on iPhone OS 3 can
     // hang or abort inside MediaLibrary. Only iOS 4+ has the real asset URL.
     if ([self assetURLSupported]) {
         id v = IPCValue(mi, @"assetURL");
         if ([v isKindOfClass:[NSURL class]]) {
-            IPCLibLog(@"fileURL: assetURL");
             return v;
         }
     }
 
-    IPCLibLog(@"fileURL: index");
     id title = IPCValue(mi, MPMediaItemPropertyTitle);
     id artist = IPCValue(mi, MPMediaItemPropertyArtist);
     id album = IPCValue(mi, MPMediaItemPropertyAlbumTitle);
     NSArray *lookup = [self indexKeysForTitle:title artist:artist album:album];
     NSDictionary *index = [self musicFileIndex];
-    IPCLibLog(@"fileURL: index ready");
 
     NSUInteger i;
     for (i = 0; i < [lookup count]; i++) {
         NSString *path = [index objectForKey:[lookup objectAtIndex:i]];
         if ([path length]) {
-            IPCLibLog([NSString stringWithFormat:@"fileURL: hit %@", path]);
             return [NSURL fileURLWithPath:path];
         }
     }
-    IPCLibLog(@"fileURL: miss");
     return nil;
 }
 
@@ -286,7 +247,7 @@ static id IPCValue(id obj, NSString *key) {
         NSString *root = @"/var/mobile/Media/iTunes_Control/Music";
         NSFileManager *fm = [NSFileManager defaultManager];
         NSInteger seen = 0, openFail = 0, infoFail = 0;
-        IPCLibLog([NSString stringWithFormat:@"scan root=%@ exists=%d readable=%d",
+        IPCLog([NSString stringWithFormat:@"scan root=%@ exists=%d readable=%d",
                    root, [fm fileExistsAtPath:root], [fm isReadableFileAtPath:root]]);
         NSDirectoryEnumerator *e = [fm enumeratorAtPath:root];
         NSString *rel;
@@ -298,7 +259,6 @@ static id IPCValue(id obj, NSString *key) {
                   [ext isEqualToString:@"alac"] || [ext isEqualToString:@"m4b"]))
                 continue;
             seen++;
-            if (seen < 4) IPCLibLog([NSString stringWithFormat:@"scan file %@", rel]);
 
             NSString *path = [root stringByAppendingPathComponent:rel];
             NSURL *url = [NSURL fileURLWithPath:path];
@@ -338,7 +298,7 @@ static id IPCValue(id obj, NSString *key) {
         }
 
         [out sortUsingSelector:@selector(compareByTitle:)];
-        IPCLibLog([NSString stringWithFormat:@"scan done seen=%d openFail=%d infoFail=%d added=%d",
+        IPCLog([NSString stringWithFormat:@"scan done seen=%d openFail=%d infoFail=%d added=%d",
                    (int)seen, (int)openFail, (int)infoFail, (int)[out count]]);
         cached = [out copy];
         return cached;
@@ -359,19 +319,19 @@ static id IPCValue(id obj, NSString *key) {
         }
     }
     if ([native count]) {
-        IPCLibLog([NSString stringWithFormat:@"songs: MPMediaQuery count=%d", (int)[native count]]);
+        IPCLog([NSString stringWithFormat:@"songs: MPMediaQuery count=%d", (int)[native count]]);
         NSArray *wrapped = [self wrapArray:native];
-        IPCLibLog([NSString stringWithFormat:@"songs: wrapped=%d", (int)[wrapped count]]);
+        IPCLog([NSString stringWithFormat:@"songs: wrapped=%d", (int)[wrapped count]]);
         return wrapped;
     }
 
     // iPhone OS 3.1.3 ships an empty iTunesDB after some restores. The files
     // are still present under iTunes_Control/Music, so build the list from
     // their AudioFile tags instead of showing an empty library.
-    IPCLibLog([NSString stringWithFormat:@"songs: MPMediaQuery empty, using files (supported=%d)",
+    IPCLog([NSString stringWithFormat:@"songs: MPMediaQuery empty, using files (supported=%d)",
                (int)[self isSupported]]);
     NSArray *fallback = [self songsFromFiles];
-    IPCLibLog([NSString stringWithFormat:@"songs: file fallback count=%d", (int)[fallback count]]);
+    IPCLog([NSString stringWithFormat:@"songs: file fallback count=%d", (int)[fallback count]]);
     return fallback;
 }
 
