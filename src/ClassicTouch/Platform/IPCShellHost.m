@@ -4,6 +4,8 @@
 #import "IPCCommon.h"
 #import "IPCSettings.h"
 #import "IPCShellRecovery.h"
+#import "IPCMediaLibrary.h"
+#import <QuartzCore/QuartzCore.h>
 
 @implementation IPCShellRuntime
 
@@ -36,6 +38,9 @@
 }
 
 - (void)stop {
+    [self hideStandbyOverlay];
+    [_standbyOverlay release];
+    _standbyOverlay = nil;
     [_idleTimer invalidate];
     [_idleTimer release];
     _idleTimer = nil;
@@ -166,6 +171,7 @@
     (void)timer;
     _idleTimer = nil;
     if (!_running || !_screenOn) return;
+    if (IPCDebugEnabled()) IPCLibraryLog(@"standby: idle dim");
     [[self powerDisplayDriver] dim];
     _dimmed = YES;
     // Blank the display a few seconds after dimming, like stock iOS.
@@ -183,6 +189,29 @@
     [self standbyNow];
 }
 
+- (void)showStandbyOverlay {
+    UIWindow *window = [[UIApplication sharedApplication] keyWindow];
+    if (!window) return;
+    if (!_standbyOverlay) {
+        _standbyOverlay = [[UIView alloc] initWithFrame:window.bounds];
+        _standbyOverlay.backgroundColor = [UIColor blackColor];
+        _standbyOverlay.opaque = YES;
+        _standbyOverlay.userInteractionEnabled = NO;
+        _standbyOverlay.autoresizingMask = UIViewAutoresizingFlexibleWidth |
+                                           UIViewAutoresizingFlexibleHeight;
+    }
+    _standbyOverlay.frame = window.bounds;
+    [window addSubview:_standbyOverlay];
+    [window bringSubviewToFront:_standbyOverlay];
+    _standbyOverlay.hidden = NO;
+    [CATransaction flush];
+}
+
+- (void)hideStandbyOverlay {
+    if (_standbyOverlay)
+        [_standbyOverlay removeFromSuperview];
+}
+
 - (void)standbyNow {
     [_idleTimer invalidate];
     [_idleTimer release];
@@ -193,6 +222,10 @@
     _dimmed = NO;
     if (!_screenOn) return;
     _screenOn = NO;
+    if (IPCDebugEnabled()) IPCLibraryLog(@"standby: screen blank");
+    // The 1G panel can clamp a pure brightness-0 request while the device is
+    // awake, so cover the window with black as well as dropping the backlight.
+    [self showStandbyOverlay];
     [[self powerDisplayDriver] screenOff];
 }
 
@@ -204,6 +237,8 @@
     [_offTimer release];
     _offTimer = nil;
     _dimmed = NO;
+    if (IPCDebugEnabled()) IPCLibraryLog(@"standby: wake");
+    [self hideStandbyOverlay];
     _screenOn = YES;
     id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
     [power screenOn];

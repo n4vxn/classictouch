@@ -68,6 +68,7 @@ enum {
     NSTimeInterval _lastMenuHold;
     NSTimeInterval _lastLockToggle;
     NSTimeInterval _lastLockHold;
+    UIView *_standbyOverlay;
 }
 + (IPCShellRuntime *)shared;
 - (BOOL)isShellMode;

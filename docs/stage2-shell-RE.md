@@ -271,7 +271,10 @@ SpringBoard Mach services.
 
 Standby is driven from the main run loop: idle -> dim -> blank after 8s. Any
 touch, wheel move, menu/lock or volume press resets it; a touch while blanked
-only wakes the screen and is swallowed. A short power press toggles standby; a
+only wakes the screen and is swallowed. On the 1G the panel can clamp a plain
+brightness-0 request while the device is awake, so blanking also puts an
+opaque black cover over the key window. That makes standby visually fully off
+and is removed on wake. A short power press toggles standby; a
 2.5s hold opens the power menu. The home button is MENU/back (2s hold returns to
 the root).
 
