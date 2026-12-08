@@ -10,7 +10,6 @@ or OS backend without touching unrelated code.
 |---|---|---|
 | ClassicTouch | `com.n4vxn.classictouch` | Standalone app + optional MobileSubstrate SpringBoard overlay (Stage 1). |
 | ClassicOS shell | `com.n4vxn.classicos` | Replaces the `com.apple.SpringBoard` launchd job with the ClassicTouch shell (Stage 2), keeping stock SpringBoard as recovery. |
-| ClassicOS IPSW | `classicos/` pipeline | A stripped iPhone OS 3.1.3 image with the shell pre-installed (not a deb). |
 
 Both debs ship the same app code. The shell bundle is a second copy of the app
 with bundle id `com.apple.springboard` and `NSPrincipalClass=SpringBoard`.
@@ -49,7 +48,7 @@ src/ClassicTouch/
     IPCFeedback.*                   click/vibrate facade
   Theme/                            colors, layout metrics, assets
   UI/                               wheel, split menu, cover flow, now playing, status bar
-classicos/                          Stage 2 payload, supervisor, IPSW pipeline
+shell/                              shell payload, supervisor, enable/disable
 scripts/                            build_v1, package_v1, package_shell
 docs/                               RE notes + this architecture guide
 tools/                              dev-only validation utilities (not shipped)
@@ -205,14 +204,13 @@ request files. `classicos-enable` restores `SpringBoard-shell.plist`;
 ## Build and packaging
 
 Prerequisites: iPhone OS 3.1.3 SDK at `work/sdk/iPhoneOS3.1.3.sdk`, `clang`,
-`ldid` (signing), and the Legacy-iOS-Kit for the IPSW pipeline.
+and `ldid` (signing).
 
 ```sh
 make app                     # build fat app + Stage 1 dylib (build_v1.sh)
 make assets                  # render theme PNGs
 make deb                     # ClassicTouch deb (package_v1.sh)
 make deb-shell               # ClassicOS shell deb (package_shell.sh)
-make classicos               # stripped IPSW (classicos/scripts/build_classicos.sh)
 ```
 
 `build_v1.sh` compiles the shared `COMMON` objects once per armv6/armv7, links

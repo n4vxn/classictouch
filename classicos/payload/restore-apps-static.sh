@@ -1,7 +1,6 @@
 #!/bin/sh
-# Static on-device helper shipped in the ClassicOS deb. Kept in sync with
-# classicos/manifests/*.txt; every move is guarded by an existence test,
-# so it is safe on any stock iPhone OS 3.x root filesystem.
+# Static on-device helper shipped in the shell deb. Every move is guarded by
+# an existence test, so it is safe on any stock iPhone OS 3.x root filesystem.
 set -e
 BACKUP=/Library/ClassicOSBackup
 

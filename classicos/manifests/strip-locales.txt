@@ -1,5 +1,0 @@
-# Bundles whose non-English localizations are removed.
-# English, Base and en.lproj are always kept.
-/Applications/MobileMusicPlayer.app
-/Applications/Preferences.app
-/System/Library/CoreServices/SpringBoard.app
