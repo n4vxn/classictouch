@@ -200,6 +200,10 @@ The supervisor runs as root, applies a boot health window and heartbeat
 timeout, restores `SpringBoard.plist.stock` on failure, and executes the
 request files. `classictouch-shell-enable` restores `SpringBoard-shell.plist`;
 `classictouch-shell-disable` sets the flags and lets the launcher run stock.
+`classictouch-shell-switch stock|shell` is the higher-level mode switch: stock
+restores the real stock job and moves the stock apps back from
+`/Library/ClassicTouchBackup`; shell re-strips them and calls
+`classictouch-shell-enable`. `status`/`toggle` are provided too.
 
 ## Build and packaging
 

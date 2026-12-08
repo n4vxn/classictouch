@@ -23,6 +23,15 @@ the real stock SpringBoard launchd job (so Preferences/Cydia have their full
 services). To come back, open the ClassicTouch app from the stock home screen
 and choose Settings -> Return to Shell. The supervisor switches back.
 
+Over SSH you can switch the whole mode, including the stock app set:
+
+    /usr/libexec/classictouch-shell-switch stock   # normal SpringBoard + stock apps
+    /usr/libexec/classictouch-shell-switch shell   # ClassicTouch Shell + lean apps
+    /usr/libexec/classictouch-shell-switch status
+    /usr/libexec/classictouch-shell-switch toggle
+
+"apply" and "revert" are aliases for stock and shell.
+
 Settings also has Restart Shell (clean relaunch of the shell), Standby
 (auto-dim/off timeout), Restart Device and Power Off. Hold the power button for
 the same power menu; a short press blanks/wakes the screen. The home button is

@@ -91,6 +91,18 @@ ssh root@<device-ip> /usr/libexec/classictouch-shell-enable    # switch to Class
 ssh root@<device-ip> /usr/libexec/classictouch-shell-disable   # back to stock SpringBoard
 ```
 
+**Temporary stock mode with the stock app set:**
+
+```sh
+ssh root@<device-ip> /usr/libexec/classictouch-shell-switch stock  # restore stock apps + job
+ssh root@<device-ip> /usr/libexec/classictouch-shell-switch shell  # re-strip + return to shell
+ssh root@<device-ip> /usr/libexec/classictouch-shell-switch status
+```
+
+`stock` restores the real stock SpringBoard launchd job and moves the stock
+applications back from `/Library/ClassicTouchBackup`. `shell` re-strips those
+apps and switches the job back to ClassicTouch. `apply`/`revert` are aliases.
+
 `classictouch-shell-enable` refuses to activate on hardware/firmware other than
 `iPod1,1` / iOS 3.x; append `--force` to override for testing.
 
@@ -111,6 +123,7 @@ Installed paths:
 - `/usr/libexec/classictouch-shell` (launcher used by the SpringBoard job)
 - `/usr/libexec/classictouch-shell-enable`, `/usr/libexec/classictouch-shell-disable`
 - `/usr/libexec/classictouch-shell-supervisor`
+- `/usr/libexec/classictouch-shell-switch`
 - `/Library/LaunchDaemons/com.n4vxn.classictouch-shell-supervisor.plist`
 - `/Library/ClassicTouch/SpringBoard-shell.plist`
   (`SpringBoard.plist.stock` keeps the recovery job)

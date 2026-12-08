@@ -1,0 +1,99 @@
+#!/bin/sh
+# ClassicTouch Shell mode switcher.
+#
+#   classictouch-shell-switch stock   # stock SpringBoard + restored stock apps
+#   classictouch-shell-switch shell   # ClassicTouch Shell + lean app set
+#   classictouch-shell-switch status  # show the current mode and flags
+#   classictouch-shell-switch toggle  # flip to the other mode
+#
+# Aliases: apply = stock, revert = shell. Run as root over SSH.
+#
+# "stock" restores the real stock SpringBoard launchd job and moves the stock
+# applications back from /Library/ClassicTouchBackup. "shell" re-strips those
+# applications and runs classictouch-shell-enable. The root supervisor sees the
+# disable/hold flags and stays in standby while stock is active.
+set -e
+
+D=/var/mobile/Library/ClassicTouch
+STOCK=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
+STOCK_BAK=/Library/ClassicTouch/SpringBoard.plist.stock
+RESTORE=/Library/ClassicTouch/restore-apps-static.sh
+STRIP=/Library/ClassicTouch/strip-apps-static.sh
+
+usage() {
+	echo "usage: classictouch-shell-switch stock|shell|status|toggle" >&2
+	echo "       (aliases: apply=stock, revert=shell)" >&2
+	exit 1
+}
+
+current_mode() {
+	if grep -q 'classictouch-shell' "$STOCK" 2>/dev/null; then
+		echo shell
+	else
+		echo stock
+	fi
+}
+
+switch_stock() {
+	# Put the stock applications/static files back before handing the UI to
+	# SpringBoard, so Preferences, Cydia and the other stock apps are present.
+	if [ -x "$RESTORE" ]; then
+		/bin/sh "$RESTORE" || true
+	fi
+
+	mkdir -p "$D"
+	echo 1 > "$D/disable"
+	echo 1 > /Library/ClassicTouch/shell.hold
+	date +%s > "$D/.restart-requested" 2>/dev/null || true
+	sync
+
+	if [ -e "$STOCK_BAK" ]; then
+		mount -uw / 2>/dev/null || true
+		cp "$STOCK_BAK" "$STOCK"
+		chmod 644 "$STOCK"
+	fi
+
+	launchctl unload "$STOCK" 2>/dev/null || true
+	launchctl load "$STOCK" 2>/dev/null || true
+	echo "Stock SpringBoard is active (stock apps restored)."
+	echo "Return with: classictouch-shell-switch shell"
+}
+
+switch_shell() {
+	# Reclaim the lean app set and switch the launchd job back to the shell.
+	if [ -x "$STRIP" ]; then
+		/bin/sh "$STRIP" || true
+	fi
+	/usr/libexec/classictouch-shell-enable
+	echo "ClassicTouch Shell is active (lean app set restored)."
+}
+
+show_status() {
+	echo "mode: $(current_mode)"
+	if [ -e "$D/disable" ]; then echo "disable flag: present"; else echo "disable flag: absent"; fi
+	if [ -e /Library/ClassicTouch/shell.hold ]; then
+		echo "shell hold: present"
+	else
+		echo "shell hold: absent"
+	fi
+	if [ -d /Library/ClassicTouchBackup/Applications ]; then
+		echo "stock app backup: present"
+	else
+		echo "stock app backup: absent"
+	fi
+	launchctl list 2>/dev/null | grep com.apple.SpringBoard || true
+}
+
+case "${1:-status}" in
+	stock|apply) switch_stock ;;
+	shell|revert) switch_shell ;;
+	status) show_status ;;
+	toggle)
+		if [ "$(current_mode)" = "shell" ]; then
+			switch_stock
+		else
+			switch_shell
+		fi
+		;;
+	*) usage ;;
+esac

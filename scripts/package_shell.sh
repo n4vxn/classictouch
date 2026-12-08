@@ -44,6 +44,7 @@ cp shell/payload/classictouch-shell "$ROOT/usr/libexec/"
 cp shell/payload/classictouch-shell-enable "$ROOT/usr/libexec/"
 cp shell/payload/classictouch-shell-disable "$ROOT/usr/libexec/"
 cp shell/payload/classictouch-shell-supervisor "$ROOT/usr/libexec/"
+cp shell/payload/classictouch-shell-switch "$ROOT/usr/libexec/"
 cp shell/payload/com.n4vxn.classictouch-shell-supervisor.plist \
    "$ROOT/Library/LaunchDaemons/"
 cp shell/payload/strip-apps-static.sh "$ROOT/Library/ClassicTouch/"
@@ -59,6 +60,7 @@ chmod 755 "$ROOT/usr/libexec/classictouch-shell" \
           "$ROOT/usr/libexec/classictouch-shell-enable" \
           "$ROOT/usr/libexec/classictouch-shell-disable" \
           "$ROOT/usr/libexec/classictouch-shell-supervisor" \
+          "$ROOT/usr/libexec/classictouch-shell-switch" \
           "$ROOT/Library/ClassicTouch/strip-apps-static.sh" \
           "$ROOT/Library/ClassicTouch/restore-apps-static.sh"
 chmod 644 "$ROOT/Library/ClassicTouch/SpringBoard-shell.plist" \
@@ -97,7 +99,7 @@ fi
 [ -e "$BACKUP" ] || cp "$STOCK" "$BACKUP"
 cp /Library/ClassicTouch/SpringBoard-shell.plist "$STOCK"
 chmod 644 "$STOCK"
-chmod 755 /usr/libexec/classictouch-shell /usr/libexec/classictouch-shell-supervisor
+chmod 755 /usr/libexec/classictouch-shell /usr/libexec/classictouch-shell-supervisor /usr/libexec/classictouch-shell-switch
 chmod 644 /Library/LaunchDaemons/com.n4vxn.classictouch-shell-supervisor.plist
 mkdir -p /var/mobile/Library/Preferences
 PREFS=/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist
@@ -160,7 +162,7 @@ BACKUP=/Library/ClassicTouch/SpringBoard.plist.stock
 SUPERVISOR=/Library/LaunchDaemons/com.n4vxn.classictouch-shell-supervisor.plist
 launchctl unload "$SUPERVISOR" 2>/dev/null || true
 if [ -e "$BACKUP" ]; then cp "$BACKUP" "$STOCK"; fi
-rm -f /usr/libexec/classictouch-shell /usr/libexec/classictouch-shell-enable /usr/libexec/classictouch-shell-disable /usr/libexec/classictouch-shell-supervisor
+rm -f /usr/libexec/classictouch-shell /usr/libexec/classictouch-shell-enable /usr/libexec/classictouch-shell-disable /usr/libexec/classictouch-shell-supervisor /usr/libexec/classictouch-shell-switch
 sh /Library/ClassicTouch/restore-apps-static.sh || true
 if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off ]; then
   mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off \
