@@ -47,6 +47,11 @@
     if (!v) v = [defaults objectForKey:@"ipc.split"];
     _splitScreenEnabled = v ? [v boolValue] : YES;
 
+    v = [file objectForKey:@"ipc.standby"];
+    if (!v) v = [defaults objectForKey:@"ipc.standby"];
+    _standbySeconds = v ? [v integerValue] : 120;
+    if (_standbySeconds < 0) _standbySeconds = 0;
+
     _touchScreenEnabled = NO;
     if (_wheelSize > IPCWheelSizeLarge) _wheelSize = IPCWheelSizeMedium;
     if (_wheelSensitivity > IPCWheelSensitivityHigh) _wheelSensitivity = IPCWheelSensitivityMedium;
@@ -60,6 +65,7 @@
     [defaults setBool:_clickSoundEnabled forKey:@"ipc.clickSound"];
     [defaults setBool:_vibrateEnabled forKey:@"ipc.vibrate"];
     [defaults setBool:_splitScreenEnabled forKey:@"ipc.split"];
+    [defaults setInteger:_standbySeconds forKey:@"ipc.standby"];
     [defaults synchronize];
 }
 
@@ -75,6 +81,18 @@
 
 - (NSString *)coverFlowTitle {
     return _coverFlowAppearance == IPCCoverFlowBig ? @"Big" : @"Original";
+}
+
+- (NSString *)standbyTitle {
+    switch (_standbySeconds) {
+        case 0:   return @"Off";
+        case 30:  return @"30 Seconds";
+        case 60:  return @"1 Minute";
+        case 120: return @"2 Minutes";
+        case 300: return @"5 Minutes";
+        case 600: return @"10 Minutes";
+        default:  return [NSString stringWithFormat:@"%d Seconds", (int)_standbySeconds];
+    }
 }
 
 - (void)cycleWheelSize {
@@ -93,6 +111,17 @@
     [self save];
 }
 
+- (void)cycleStandby {
+    static const NSInteger values[] = {0, 30, 60, 120, 300, 600};
+    int count = (int)(sizeof(values) / sizeof(values[0]));
+    int index = 0, i;
+    for (i = 0; i < count; i++) {
+        if (values[i] == _standbySeconds) { index = i; break; }
+    }
+    _standbySeconds = values[(index + 1) % count];
+    [self save];
+}
+
 - (void)resetSettings {
     _wheelSize = IPCWheelSizeMedium;
     _wheelSensitivity = IPCWheelSensitivityMedium;
@@ -101,6 +130,7 @@
     _vibrateEnabled = YES;
     _splitScreenEnabled = YES;
     _touchScreenEnabled = NO;
+    _standbySeconds = 120;
     [self save];
 }
 

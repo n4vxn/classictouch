@@ -6,6 +6,10 @@
 #define IPC_SHELL_HEALTHY  @"/var/mobile/Library/ClassicTouch/shell-healthy"
 #define IPC_SHELL_HEARTBEAT @"/var/mobile/Library/ClassicTouch/shell-heartbeat"
 #define IPC_SHELL_RESTART  @"/var/mobile/Library/ClassicTouch/.restart-requested"
+#define IPC_SHELL_REBOOT   @"/var/mobile/Library/ClassicTouch/request-reboot"
+#define IPC_SHELL_POWEROFF @"/var/mobile/Library/ClassicTouch/request-poweroff"
+#define IPC_SHELL_RESUME   @"/var/mobile/Library/ClassicTouch/request-resume"
+#define IPC_SHELL_STOCKREQ @"/var/mobile/Library/ClassicTouch/request-stock"
 
 // A legitimate enable/disable/package restart writes this window's epoch into
 // .restart-requested. Starts inside the window are intentional and must not be
@@ -114,7 +118,39 @@ static NSTimer *gHeartbeatTimer = nil;
 }
 
 + (void)markCleanExit {
-    [self recordHealthy];
+    // A user-requested "Restart ClassicOS" must look like a clean relaunch to
+    // both the app crash counter and the supervisor, not like a crash.
+    [self ensureDirectory];
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_CRASHES error:NULL];
+    [self writeEpochToPath:IPC_SHELL_RESTART];
+}
+
++ (void)requestReboot {
+    [self ensureDirectory];
+    [@"1" writeToFile:IPC_SHELL_REBOOT atomically:YES
+             encoding:NSUTF8StringEncoding error:NULL];
+}
+
++ (void)requestPowerOff {
+    [self ensureDirectory];
+    [@"1" writeToFile:IPC_SHELL_POWEROFF atomically:YES
+             encoding:NSUTF8StringEncoding error:NULL];
+}
+
++ (void)requestReturnToClassicOS {
+    [self ensureDirectory];
+    [self writeEpochToPath:IPC_SHELL_RESUME];
+}
+
++ (void)requestStockMode {
+    [self ensureDirectory];
+    [self stopHeartbeat];
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEALTHY error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEARTBEAT error:NULL];
+    [@"1" writeToFile:IPC_SHELL_DISABLE atomically:YES
+             encoding:NSUTF8StringEncoding error:NULL];
+    [@"1" writeToFile:IPC_SHELL_STOCKREQ atomically:YES
+             encoding:NSUTF8StringEncoding error:NULL];
 }
 
 // Write the disable flag so the wrapper (and any future boot) selects the

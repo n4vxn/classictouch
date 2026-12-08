@@ -12,6 +12,7 @@
 #import "IPCMediaLibrary.h"
 #import "IPCCommon.h"
 #import "IPCDeviceProfile.h"
+#import "IPCShellHost.h"
 
 static NSString *IPCSongCountString(NSInteger n) {
     if (n <= 0) return @"No Songs";
@@ -169,6 +170,7 @@ static NSString *IPCSongCountString(NSInteger n) {
     _viewport.splitScreen = s.splitScreenEnabled;
     [[IPCFeedback shared] setEnabled:s.clickSoundEnabled];
     [[IPCFeedback shared] setVibrateEnabled:s.vibrateEnabled];
+    [[IPCShellRuntime shared] reloadStandby];
     [_wheel setNeedsDisplay];
     [_viewport setNeedsDisplay];
 }
@@ -543,6 +545,11 @@ static NSString *IPCSongCountString(NSInteger n) {
 
 - (IPCMenuScreen *)buildSettingsScreen {
     IPCSettings *st = [IPCSettings shared];
+    BOOL shell = [[IPCShellRuntime shared] isShellMode];
+    BOOL stage2Installed = [[NSFileManager defaultManager]
+        fileExistsAtPath:@"/Library/ClassicTouch/SpringBoard-shell.plist"];
+    BOOL stockAvailable = [[NSFileManager defaultManager]
+        fileExistsAtPath:@"/System/Library/CoreServices/SpringBoard.app/SpringBoard"];
     IPCMenuScreen *s = [IPCMenuScreen screen:@"Settings"];
     s.fullWidth = YES;
     IPCMenuRow *r;
@@ -553,11 +560,32 @@ static NSString *IPCSongCountString(NSInteger n) {
     r = [IPCMenuRow row:@"Click Wheel Sound" subtitle:(st.clickSoundEnabled ? @"On" : @"Off") action:IPCMenuActionToggleClick chevron:YES]; [s add:r];
     r = [IPCMenuRow row:@"Vibrate" subtitle:(st.vibrateEnabled ? @"On" : @"Off") action:IPCMenuActionToggleVibrate chevron:YES]; [s add:r];
     r = [IPCMenuRow row:@"Split Screen Mode" subtitle:(st.splitScreenEnabled ? @"On" : @"Off") action:IPCMenuActionToggleSplit chevron:YES]; [s add:r];
+    if (shell) {
+        r = [IPCMenuRow row:@"Standby" subtitle:[st standbyTitle] action:IPCMenuActionCycleStandby chevron:YES];
+        [s add:r];
+    }
     r = [IPCMenuRow row:@"Rescan Library" action:IPCMenuActionRescan chevron:YES]; [s add:r];
     r = [IPCMenuRow row:@"Reset Settings" action:IPCMenuActionResetSettings chevron:YES]; [s add:r];
-    r = [IPCMenuRow row:(IPCClassicOSMode() ? @"Restart ClassicOS" : @"Exit to SpringBoard")
-                 action:IPCMenuActionExit chevron:YES];
-    [s add:r];
+
+    if (shell) {
+        r = [IPCMenuRow row:@"Restart ClassicOS" action:IPCMenuActionRestartClassicOS chevron:YES];
+        [s add:r];
+        if (stockAvailable) {
+            r = [IPCMenuRow row:@"Exit to Stock iOS" action:IPCMenuActionExitToStock chevron:YES];
+            [s add:r];
+        }
+        r = [IPCMenuRow row:@"Restart Device" action:IPCMenuActionRebootDevice chevron:YES];
+        [s add:r];
+        r = [IPCMenuRow row:@"Power Off" action:IPCMenuActionPowerOffDevice chevron:YES];
+        [s add:r];
+    } else {
+        r = [IPCMenuRow row:@"Exit to SpringBoard" action:IPCMenuActionExit chevron:YES];
+        [s add:r];
+        if (stage2Installed) {
+            r = [IPCMenuRow row:@"Return to ClassicOS" action:IPCMenuActionReturnToClassicOS chevron:YES];
+            [s add:r];
+        }
+    }
     return s;
 }
 
@@ -568,8 +596,6 @@ static NSString *IPCSongCountString(NSInteger n) {
     [s add:[IPCMenuRow row:@"Target" subtitle:@"iPhone OS 3.1.3 / armv6" action:IPCMenuActionNone chevron:NO]];
     [s add:[IPCMenuRow row:@"Audio" subtitle:[_audio engineName] action:IPCMenuActionNone chevron:NO]];
     [s add:[IPCMenuRow row:@"Songs" subtitle:[NSString stringWithFormat:@"%d", (int)[[_audio songs] count]] action:IPCMenuActionNone chevron:NO]];
-    [s add:[IPCMenuRow row:(IPCClassicOSMode() ? @"Restart ClassicOS" : @"Exit to SpringBoard")
-                 action:IPCMenuActionExit chevron:NO]];
     return s;
 }
 
@@ -654,6 +680,15 @@ static NSString *IPCSongCountString(NSInteger n) {
         case IPCMenuActionTogglePlay: [_audio togglePlayPause]; break;
         case IPCMenuActionNext: [_audio next]; break;
         case IPCMenuActionPrevious: [_audio previous]; break;
+        case IPCMenuActionCycleStandby:
+            [st cycleStandby];
+            [[IPCShellRuntime shared] reloadStandby];
+            [self replaceCurrentScreen:[self buildSettingsScreen]]; break;
+        case IPCMenuActionRestartClassicOS: [self requestRestartClassicOS]; break;
+        case IPCMenuActionExitToStock: [self requestExitToStock]; break;
+        case IPCMenuActionRebootDevice: [self requestRebootDevice]; break;
+        case IPCMenuActionPowerOffDevice: [self requestPowerOffDevice]; break;
+        case IPCMenuActionReturnToClassicOS: [self requestReturnToClassicOS]; break;
         case IPCMenuActionExit: [self requestExit]; break;
         default: break;
     }
@@ -692,6 +727,34 @@ static NSString *IPCSongCountString(NSInteger n) {
 
 - (void)requestExit { if (_exitDelegate) [_exitDelegate classicRootDidRequestExit:self]; else if (_standalone) exit(0); }
 
+- (void)requestRestartClassicOS {
+    if (_exitDelegate && [_exitDelegate respondsToSelector:@selector(classicRootDidRequestRestart:)])
+        [_exitDelegate classicRootDidRequestRestart:self];
+    else if (_standalone) exit(0);
+}
+
+- (void)requestExitToStock {
+    if (_exitDelegate && [_exitDelegate respondsToSelector:@selector(classicRootDidRequestExitToStock:)])
+        [_exitDelegate classicRootDidRequestExitToStock:self];
+    else
+        [self requestExit];
+}
+
+- (void)requestRebootDevice {
+    if (_exitDelegate && [_exitDelegate respondsToSelector:@selector(classicRootDidRequestReboot:)])
+        [_exitDelegate classicRootDidRequestReboot:self];
+}
+
+- (void)requestPowerOffDevice {
+    if (_exitDelegate && [_exitDelegate respondsToSelector:@selector(classicRootDidRequestPowerOff:)])
+        [_exitDelegate classicRootDidRequestPowerOff:self];
+}
+
+- (void)requestReturnToClassicOS {
+    if (_exitDelegate && [_exitDelegate respondsToSelector:@selector(classicRootDidRequestReturnToClassicOS:)])
+        [_exitDelegate classicRootDidRequestReturnToClassicOS:self];
+}
+
 #pragma mark - Audio / UI
 
 - (void)audioChanged:(NSNotification *)n { [self refreshFromAudio]; }
@@ -702,6 +765,10 @@ static NSString *IPCSongCountString(NSInteger n) {
     float y = [[d objectForKey:@"y"] floatValue];
     int phase = [[d objectForKey:@"phase"] intValue];
     CGPoint p = CGPointMake(x, y);
+
+    // Any touch wakes a blanked/dimmed screen. The waking touch is swallowed
+    // so the user does not accidentally press a wheel zone.
+    if ([[IPCShellRuntime shared] noteUserActivity]) return;
 
     if (phase == 0) {
         _hidDownPoint = p;
@@ -944,10 +1011,12 @@ static NSString *IPCSongCountString(NSInteger n) {
 // Physical Home button on the iPod touch. The SpringBoard host calls these so
 // the button behaves like MENU without showing the stock home screen.
 - (void)handleHardwareMenuButton {
+    if ([[IPCShellRuntime shared] noteUserActivity]) return;
     [self wheelDidTapMenu:nil];
 }
 
 - (void)handleHardwareMenuLongPress {
+    if ([[IPCShellRuntime shared] noteUserActivity]) return;
     [self wheelDidLongPressMenu:nil];
 }
 

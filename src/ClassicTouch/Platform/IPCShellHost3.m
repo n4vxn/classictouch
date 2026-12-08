@@ -126,15 +126,34 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
 
 - (void)hidSystem:(IPCHIDSystem *)system button:(IPCHIDButton)button down:(BOOL)down {
     (void)system;
+    // The HID callback runs on its own thread. UIKit, audio and the alert view
+    // must be touched on the main thread, so hand the button over first.
+    NSDictionary *info = [NSDictionary dictionaryWithObjectsAndKeys:
+                          [NSNumber numberWithInt:(int)button], @"button",
+                          [NSNumber numberWithBool:down], @"down", nil];
+    [self performSelectorOnMainThread:@selector(handleButtonEvent:)
+                           withObject:info
+                        waitUntilDone:NO];
+}
+
+- (void)handleButtonEvent:(NSDictionary *)info {
+    IPCHIDButton button = (IPCHIDButton)[[info objectForKey:@"button"] intValue];
+    BOOL down = [[info objectForKey:@"down"] boolValue];
+    if (IPCDebugEnabled())
+        IPCLibraryLog([NSString stringWithFormat:@"hid: button=%d down=%d",
+                       (int)button, (int)down]);
+
     switch (button) {
     case IPCHIDButtonMenuDown:
         [_menuTimer invalidate];
         [_menuTimer release];
         _menuHeld = NO;
-        _menuTimer = [[NSTimer scheduledTimerWithTimeInterval:2.0
-                                                       target:self
-                                                     selector:@selector(menuHeld:)
-                                                     userInfo:nil repeats:NO] retain];
+        _menuTimer = [[NSTimer timerWithTimeInterval:2.0
+                                              target:self
+                                            selector:@selector(menuHeld:)
+                                            userInfo:nil
+                                             repeats:NO] retain];
+        [[NSRunLoop mainRunLoop] addTimer:_menuTimer forMode:NSRunLoopCommonModes];
         break;
 
     case IPCHIDButtonMenuUp:
@@ -149,10 +168,12 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
         [_lockTimer invalidate];
         [_lockTimer release];
         _lockHeld = NO;
-        _lockTimer = [[NSTimer scheduledTimerWithTimeInterval:2.5
-                                                       target:self
-                                                     selector:@selector(lockHeld:)
-                                                     userInfo:nil repeats:NO] retain];
+        _lockTimer = [[NSTimer timerWithTimeInterval:2.5
+                                              target:self
+                                            selector:@selector(lockHeld:)
+                                            userInfo:nil
+                                             repeats:NO] retain];
+        [[NSRunLoop mainRunLoop] addTimer:_lockTimer forMode:NSRunLoopCommonModes];
         break;
 
     case IPCHIDButtonLockUp:
@@ -164,11 +185,12 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
         break;
 
     case IPCHIDButtonVolumeUp:
-        if (_delegate) [_delegate shellVolumeChanged:1];
+        // Volume usages arrive for down and up; only act once per press.
+        if (down && _delegate) [_delegate shellVolumeChanged:1];
         break;
 
     case IPCHIDButtonVolumeDown:
-        if (_delegate) [_delegate shellVolumeChanged:-1];
+        if (down && _delegate) [_delegate shellVolumeChanged:-1];
         break;
 
     default:

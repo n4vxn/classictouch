@@ -28,6 +28,10 @@ EXITS="$D/shell-exits"
 DISABLE="$D/disable"
 LOG="$D/supervisor.log"
 RESTART="$D/.restart-requested"
+REBOOT="$D/request-reboot"
+POWEROFF="$D/request-poweroff"
+RESUME="$D/request-resume"
+STOCKREQ="$D/request-stock"
 
 HOLD=/Library/ClassicTouch/stage2.hold
 SHELL_JOB=/Library/ClassicTouch/SpringBoard-shell.plist
@@ -113,12 +117,7 @@ stage2_active() {
 	grep -q 'classicos-shell' "$STOCK_JOB" 2>/dev/null
 }
 
-fail_safe() {
-	mkdir -p "$D" 2>/dev/null || true
-	echo 1 > "$DISABLE" 2>/dev/null || true
-	sync
-	log "FAIL-SAFE: Stage 2 disabled"
-
+restore_stock_job() {
 	if [ -e "$STOCK_BAK" ]; then
 		# Some jailbreak layouts keep / read-only; best effort only.
 		mount -uw / 2>/dev/null || true
@@ -136,6 +135,14 @@ fail_safe() {
 	launchctl unload "$STOCK_JOB" 2>/dev/null || true
 	launchctl load "$STOCK_JOB" 2>/dev/null || true
 	log "stock SpringBoard job reloaded"
+}
+
+fail_safe() {
+	mkdir -p "$D" 2>/dev/null || true
+	echo 1 > "$DISABLE" 2>/dev/null || true
+	sync
+	log "FAIL-SAFE: Stage 2 disabled"
+	restore_stock_job
 }
 
 boot_phase() {
@@ -210,10 +217,50 @@ health_fresh() {
 	[ "$_h" -ge "$((BOOT_SEC - 5))" ]
 }
 
+# The app runs as mobile. Reboot, power-off and switching back to ClassicOS are
+# privileged, so the UI writes a request file and this root daemon acts on it.
+handle_requests() {
+	if [ -e "$STOCKREQ" ]; then
+		rm -f "$STOCKREQ" 2>/dev/null || true
+		echo 1 > "$DISABLE" 2>/dev/null || true
+		sync
+		log "stock SpringBoard requested by the UI"
+		restore_stock_job
+		return 0
+	fi
+	if [ -e "$REBOOT" ]; then
+		rm -f "$REBOOT" 2>/dev/null || true
+		log "reboot requested by the UI"
+		sync
+		if [ -x /sbin/reboot ]; then /sbin/reboot; else log "ERROR: /sbin/reboot missing"; fi
+		return 0
+	fi
+	if [ -e "$POWEROFF" ]; then
+		rm -f "$POWEROFF" 2>/dev/null || true
+		log "power off requested by the UI"
+		sync
+		if [ -x /sbin/halt ]; then
+			/sbin/halt
+		elif [ -x /sbin/reboot ]; then
+			/sbin/reboot
+		else
+			log "ERROR: no halt/reboot binary"
+		fi
+		return 0
+	fi
+	if [ -e "$RESUME" ]; then
+		rm -f "$RESUME" 2>/dev/null || true
+		log "return to ClassicOS requested; running classicos-enable"
+		/usr/libexec/classicos-enable >> "$LOG" 2>&1 || log "ERROR: classicos-enable failed"
+		return 0
+	fi
+}
+
 monitor() {
 	last=
 	stable_since=
 	while :; do
+		handle_requests
 		if [ -e "$DISABLE" ] || [ -e "$HOLD" ]; then
 			log "Stage 2 is off; monitor stopping"
 			return 0
@@ -279,13 +326,14 @@ monitor() {
 # cleared by classicos-enable.
 standby() {
 	while :; do
-		sleep 30
+		handle_requests
 		if [ ! -e "$DISABLE" ] && [ ! -e "$HOLD" ]; then
 			log "disable flag cleared; resuming supervision"
 			echo 0 > "$EXITS" 2>/dev/null || true
 			monitor
 			log "Stage 2 is off again; back to standby"
 		fi
+		sleep 5
 	done
 }
 

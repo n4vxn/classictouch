@@ -245,3 +245,33 @@ instead of failing fast. Clients that do use SBS are stock UI apps
 (`dataaccessd`, `iapd`, `OTASyncAgent`), which are not part of the ClassicTouch
 flow. So SBS is intentionally out of scope; implementing it would be a separate
 MIG server, not a plist entry.
+
+## Shell UX: switching, standby and buttons
+
+Settings now distinguishes relaunch from leaving the shell:
+
+| Row | Action |
+|---|---|
+| Restart ClassicOS | `IPCShellRecovery markCleanExit` + `exit(0)`; launchd respawns the shell |
+| Exit to Stock iOS | writes `request-stock`; supervisor restores the real stock launchd job |
+| Standby | cycles Off / 30s / 1m / 2m / 5m / 10m (default 2m) |
+| Restart Device | writes `request-reboot`; supervisor runs `/sbin/reboot` |
+| Power Off | writes `request-poweroff`; supervisor runs `/sbin/halt` |
+| Return to ClassicOS | shown in the standalone app on stock; writes `request-resume`; supervisor runs `classicos-enable` |
+
+The supervisor handles the request files in both its monitor and standby loops,
+so switching back to ClassicOS needs no SSH. Exiting to stock restores
+`SpringBoard.plist.stock`, which gives Preferences/Cydia the full stock set of
+SpringBoard Mach services.
+
+Standby is driven from the main run loop: idle -> dim -> blank after 8s. Any
+touch, wheel move, menu/lock or volume press resets it; a touch while blanked
+only wakes the screen and is swallowed. A short power press toggles standby; a
+2.5s hold opens the power menu. The home button is MENU/back (2s hold returns to
+the root).
+
+Button callbacks from `IOHIDEventSystemOpen` arrive on the HID pthread. They are
+dispatched to the main thread before touching UIKit/audio, and menu/lock are
+debounced because UIKit's GSEvent overrides can deliver the same press too.
+Volume is handled on the key-down edge only, so a press is one step on models
+with volume buttons.

@@ -18,4 +18,12 @@
 + (BOOL)recoveryRequested;
 + (void)startHeartbeat;
 + (void)stopHeartbeat;
+// Ask the root supervisor to restart/power off the device, or to switch back
+// to ClassicOS from stock SpringBoard. The app runs as mobile, so these are
+// request files rather than privileged syscalls.
++ (void)requestReboot;
++ (void)requestPowerOff;
++ (void)requestReturnToClassicOS;
+// Exit to real stock SpringBoard (full stock launchd job, all its services).
++ (void)requestStockMode;
 @end

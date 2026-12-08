@@ -90,6 +90,18 @@ ssh root@<device-ip> /usr/libexec/classicos-disable   # back to stock SpringBoar
 `classicos-enable` refuses to activate on hardware/firmware other than
 `iPod1,1` / iOS 3.x; append `--force` to override for testing.
 
+**Switching without SSH:** inside ClassicTouch use **Settings -> Exit to Stock
+iOS**. The root supervisor restores the real stock SpringBoard launchd job, so
+Preferences/Cydia get their full set of services. To return, open the
+ClassicTouch app from the stock home screen and choose **Settings -> Return to
+ClassicOS**. The supervisor switches back automatically.
+
+The shell Settings menu also provides **Restart ClassicOS** (clean relaunch),
+**Standby** (auto-dim/off timeout), **Restart Device** and **Power Off**. A
+short power-button press blanks/wakes the screen; a 2.5s hold opens the power
+menu. The home button navigates back like MENU, with a long hold returning to
+the root screen. Volume buttons are handled when the hardware has them.
+
 Installed paths:
 
 - `/Applications/ClassicTouchShell.app` (bundle id `com.apple.springboard`)

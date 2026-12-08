@@ -60,6 +60,14 @@ enum {
     id _root;
     BOOL _running;
     BOOL _screenOn;
+    BOOL _dimmed;
+    NSTimer *_idleTimer;
+    NSTimer *_offTimer;
+    NSTimeInterval _lastActivity;
+    NSTimeInterval _lastMenuTap;
+    NSTimeInterval _lastMenuHold;
+    NSTimeInterval _lastLockToggle;
+    NSTimeInterval _lastLockHold;
 }
 + (IPCShellRuntime *)shared;
 - (BOOL)isShellMode;
@@ -72,4 +80,11 @@ enum {
 - (void)lockButton;
 - (void)lockButtonHeld;
 - (void)volumeChanged:(NSInteger)direction;
+
+// Resets the standby timer on user input. Returns YES when the event woke the
+// screen and should therefore be swallowed by the caller.
+- (BOOL)noteUserActivity;
+// Re-reads the Standby setting (call after the user cycles it).
+- (void)reloadStandby;
+- (BOOL)isScreenOn;
 @end

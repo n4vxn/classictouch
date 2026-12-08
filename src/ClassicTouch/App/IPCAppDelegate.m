@@ -98,6 +98,72 @@ static void IPCEnsureWindowServerStarted(UIApplication *app) {
     exit(0);
 }
 
+- (void)classicRootDidRequestRestart:(id)controller {
+    // A clean relaunch: tell the supervisor this is intentional, then let
+    // launchd's KeepAlive respawn ClassicTouch.
+    if ([[IPCShellRuntime shared] isShellMode]) {
+        [IPCShellRecovery markCleanExit];
+        [[IPCShellRuntime shared] stop];
+        exit(0);
+    }
+    exit(0);
+}
+
+- (void)classicRootDidRequestExitToStock:(id)controller {
+    (void)controller;
+    // Keep the Stage 2 job on disk, but mark it disabled. When the supervisor
+    // is installed, let it restore the real stock launchd job (with all of its
+    // SpringBoard Mach services) rather than running stock inside our job.
+    [[IPCShellRuntime shared] stop];
+    BOOL supervisor = [[NSFileManager defaultManager]
+        fileExistsAtPath:@"/Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist"];
+    if (supervisor) {
+        [IPCShellRecovery requestStockMode];
+        exit(0);
+    }
+    IPCHandoffToStockSpringBoard();
+}
+
+- (void)classicRootDidRequestReboot:(id)controller {
+    (void)controller;
+    if ([[IPCShellRuntime shared] isShellMode]) {
+        UIAlertView *alert = [[[UIAlertView alloc] initWithTitle:@"Restarting..."
+                                                         message:nil
+                                                        delegate:nil
+                                               cancelButtonTitle:nil
+                                               otherButtonTitles:nil] autorelease];
+        [alert show];
+        [IPCShellRecovery requestReboot];   // root supervisor performs it
+        return;
+    }
+    id<IPCPowerDisplayDriver> power = [[IPCShellRuntime shared] powerDisplayDriver];
+    if (power) [power reboot];
+}
+
+- (void)classicRootDidRequestPowerOff:(id)controller {
+    (void)controller;
+    if ([[IPCShellRuntime shared] isShellMode]) {
+        UIAlertView *alert = [[[UIAlertView alloc] initWithTitle:@"Powering Off..."
+                                                         message:nil
+                                                        delegate:nil
+                                               cancelButtonTitle:nil
+                                               otherButtonTitles:nil] autorelease];
+        [alert show];
+        [IPCShellRecovery requestPowerOff];
+        return;
+    }
+    id<IPCPowerDisplayDriver> power = [[IPCShellRuntime shared] powerDisplayDriver];
+    if (power) [power halt];
+}
+
+- (void)classicRootDidRequestReturnToClassicOS:(id)controller {
+    (void)controller;
+    // The standalone app can be launched from stock SpringBoard; the root
+    // supervisor picks this request up and runs classicos-enable.
+    [IPCShellRecovery requestReturnToClassicOS];
+    exit(0);
+}
+
 - (void)dealloc {
     [_root release];
     [_window release];

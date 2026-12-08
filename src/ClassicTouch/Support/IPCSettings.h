@@ -28,15 +28,20 @@ typedef enum {
 @property (nonatomic, assign) BOOL vibrateEnabled;
 @property (nonatomic, assign) BOOL splitScreenEnabled;
 @property (nonatomic, assign) BOOL touchScreenEnabled;
+// Seconds of inactivity before the Stage 2 shell dims and blanks the screen.
+// 0 disables standby.
+@property (nonatomic, assign) NSInteger standbySeconds;
 
 - (void)load;
 - (void)save;
 - (NSString *)wheelSizeTitle;
 - (NSString *)wheelSensitivityTitle;
 - (NSString *)coverFlowTitle;
+- (NSString *)standbyTitle;
 - (void)cycleWheelSize;
 - (void)cycleWheelSensitivity;
 - (void)cycleCoverFlow;
+- (void)cycleStandby;
 - (void)resetSettings;
 
 @end

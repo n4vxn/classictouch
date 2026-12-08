@@ -21,6 +21,12 @@ mkdir -p "$ROOT/Applications" "$ROOT/Library/ClassicTouch" \
 # com.apple.springboard.UIKit.migserver, so the shell bundle must use the stock
 # bundle id. The standalone ClassicTouch.app keeps its own id.
 cp -R "$APP" "$ROOT/Applications/ClassicTouchShell.app"
+# Also ship the standalone app as the "Return to ClassicOS" switcher. It is
+# copied to /Applications by postinst only when the ClassicTouch package did
+# not already install it, so a Stage 2-only install still has a no-SSH way back
+# from stock SpringBoard.
+cp -R "$APP" "$ROOT/Library/ClassicTouch/ClassicTouchStandalone.app"
+chmod 755 "$ROOT/Library/ClassicTouch/ClassicTouchStandalone.app/ClassicTouch"
 plutil -replace CFBundleIdentifier -string com.apple.springboard \
        "$ROOT/Applications/ClassicTouchShell.app/Info.plist"
 plutil -replace CFBundleDisplayName -string SpringBoard \
@@ -112,6 +118,15 @@ if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib ]; then
   mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib \
      /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off
 fi
+# Stage 2-only installs still need a way back from stock SpringBoard without
+# SSH. Install the standalone switcher only when ClassicTouch did not.
+if [ ! -e /Applications/ClassicTouch.app ] && \
+   [ -d /Library/ClassicTouch/ClassicTouchStandalone.app ]; then
+  cp -R /Library/ClassicTouch/ClassicTouchStandalone.app /Applications/ClassicTouch.app
+  chmod 755 /Applications/ClassicTouch.app/ClassicTouch
+  chown -R 0:0 /Applications/ClassicTouch.app 2>/dev/null || true
+  : > /Library/ClassicTouch/.standalone-installed-by-classicos
+fi
 rm -f /var/mobile/Library/ClassicTouch/disable \
       /var/mobile/Library/ClassicTouch/shell-crashes \
       /var/mobile/Library/ClassicTouch/shell-exits \
@@ -164,6 +179,15 @@ cat > "$ROOT/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
 # Do not delete the new package's files during an upgrade.
 if [ "$1" != "remove" ] && [ "$1" != "purge" ]; then exit 0; fi
+# Remove the switcher only if this package installed it and the real
+# ClassicTouch package does not own /Applications/ClassicTouch.app.
+if [ -e /Library/ClassicTouch/.standalone-installed-by-classicos ]; then
+  if ! dpkg -s com.n4vxn.classictouch >/dev/null 2>&1; then
+    rm -rf /Applications/ClassicTouch.app
+  fi
+  rm -f /Library/ClassicTouch/.standalone-installed-by-classicos
+fi
+rm -rf /Library/ClassicTouch/ClassicTouchStandalone.app
 rm -f /Library/ClassicTouch/SpringBoard-shell.plist \
       /Library/ClassicTouch/strip-apps-static.sh \
       /Library/ClassicTouch/restore-apps-static.sh \

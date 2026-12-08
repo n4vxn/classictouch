@@ -158,6 +158,11 @@ static void *IPCHIDThreadMain(void *ctx) {
         long page = IOHIDEventGetIntegerValue(event, kIPCHIDFieldKeyboardUsagePage);
         long usage = IOHIDEventGetIntegerValue(event, kIPCHIDFieldKeyboardUsage);
         long down = IOHIDEventGetIntegerValue(event, kIPCHIDFieldKeyboardDown);
+        if (IPCHIDDebugEnabled()) {
+            IPCLibraryLog([NSString stringWithFormat:
+                           @"hid: keyboard page=%ld usage=%ld down=%ld",
+                           page, usage, down]);
+        }
         if (page != kIPCHIDPageConsumer) return;
 
         IPCHIDButton button;

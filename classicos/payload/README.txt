@@ -16,8 +16,21 @@ Over SSH (OpenSSH must be installed):
 The device relaunches into ClassicTouch. If the shell fails to become healthy,
 the supervisor automatically switches back to stock SpringBoard.
 
-Return to stock SpringBoard
----------------------------
+Switching without SSH
+---------------------
+Inside ClassicTouch: Settings -> Exit to Stock iOS. The supervisor restores
+the real stock SpringBoard launchd job (so Preferences/Cydia have their full
+services). To come back, open the ClassicTouch app from the stock home screen
+and choose Settings -> Return to ClassicOS. The supervisor switches back.
+
+Settings also has Restart ClassicOS (clean relaunch of the shell), Standby
+(auto-dim/off timeout), Restart Device and Power Off. Hold the power button for
+the same power menu; a short press blanks/wakes the screen. The home button is
+MENU/back (hold returns to the root screen); volume is handled on models that
+have volume buttons.
+
+Return to stock SpringBoard over SSH
+------------------------------------
     /usr/libexec/classicos-disable
 
 Remove the package
