@@ -3,10 +3,10 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>com.n4vxn.classicos-supervisor</string>
+	<string>com.n4vxn.classictouch-shell-supervisor</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/usr/libexec/classicos-supervisor</string>
+		<string>/usr/libexec/classictouch-shell-supervisor</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>

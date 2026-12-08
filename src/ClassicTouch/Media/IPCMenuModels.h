@@ -40,12 +40,12 @@ typedef enum {
     IPCMenuActionToggleSplit,
     IPCMenuActionCycleCoverFlow,
     IPCMenuActionResetSettings,
-    IPCMenuActionRestartClassicOS,
+    IPCMenuActionRestartShell,
     IPCMenuActionExitToStock,
     IPCMenuActionCycleStandby,
     IPCMenuActionRebootDevice,
     IPCMenuActionPowerOffDevice,
-    IPCMenuActionReturnToClassicOS
+    IPCMenuActionReturnToShell
 } IPCMenuAction;
 
 @interface IPCMediaItem : NSObject {

@@ -1,6 +1,6 @@
-// Stage 1 overlay: MobileSubstrate hooks installed into stock SpringBoard.
-// The Stage 2 shell does not use this; ClassicOS installs keep the overlay
-// disabled so the two UIs never share the com.apple.springboard bundle id.
+// ClassicTouch overlay: MobileSubstrate hooks installed into stock SpringBoard.
+// The shell does not use this; shell installs keep the overlay disabled so the
+// two UIs never share the com.apple.springboard bundle id.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import "IPCClassicRootViewController.h"

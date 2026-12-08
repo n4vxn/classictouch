@@ -1,4 +1,4 @@
-# Stage 2 shell — reverse-engineering notes (iOS 3.1.3)
+# ClassicTouch Shell — reverse-engineering notes (iOS 3.1.3)
 
 Target: `/System/Library/CoreServices/SpringBoard.app/SpringBoard`
 SHA-256 `b2ca875c968da1917ffe577b708c730c8e59ddfaa3c94efd5510fa57b2d1539d`
@@ -151,7 +151,7 @@ Record layout (base = record pointer):
 | `0x3C` | touch sub-usage |
 
 `GSSendEvent(event, port)` delivers it; `GSSendSystemEvent(event)` targets
-`PurpleSystemEventPort`. This is the remaining Stage 2 touch work.
+`PurpleSystemEventPort`. This is the remaining shell touch work.
 
 
 ## OS split
@@ -167,15 +167,15 @@ Record layout (base = record pointer):
 ## Safety rules baked into the code
 
 1. `IPCShellRecovery` counts early exits; two in a row writes the `disable` flag.
-2. The launcher (`/usr/libexec/classicos-shell`) execs stock SpringBoard when
-   `disable` or `stage2.hold` exists.
-3. Install creates `stage2.hold`; `/usr/libexec/classicos-enable` opts in.
+2. The launcher (`/usr/libexec/classictouch-shell`) execs stock SpringBoard when
+   `disable` or `shell.hold` exists.
+3. Install creates `shell.hold`; `/usr/libexec/classictouch-shell-enable` opts in.
 4. "Exit" execs the stock binary in the same process instead of falling into
    the `KeepAlive` loop.
 5. Do not advertise a Mach name that has no handler. Unhandled names are left
    out of `SpringBoard-shell.plist` so clients fail fast.
 
-## Root supervisor (`classicos-supervisor`)
+## Root supervisor (`classictouch-shell-supervisor`)
 
 The crash counter alone cannot catch a shell whose main thread hangs while the
 process stays alive, and it originally false-triggered when a deploy restarted
@@ -183,10 +183,10 @@ the shell twice inside 10 s. The supervisor daemon closes both gaps.
 
 | Piece | Behaviour |
 |---|---|
-| `com.n4vxn.classicos-supervisor.plist` | root LaunchDaemon, `RunAtLoad` + `KeepAlive` |
+| `com.n4vxn.classictouch-shell-supervisor.plist` | root LaunchDaemon, `RunAtLoad` + `KeepAlive` |
 | `shell-healthy` | `IPCShellRecovery` writes its epoch 10 s after the UI is up |
 | `shell-heartbeat` | rewritten every 5 s from the main `NSRunLoop` in common modes |
-| `.restart-requested` | epoch written by `classicos-enable`/`disable`/postinst |
+| `.restart-requested` | epoch written by `classictouch-shell-enable`/`disable`/postinst |
 | `shell-exits` | unexpected PID changes with no recent restart request |
 
 Boot path: once the `com.apple.SpringBoard` job has a PID, the shell has
@@ -194,16 +194,16 @@ Boot path: once the `com.apple.SpringBoard` job has a PID, the shell has
 boot also applies. A hang is a live PID whose heartbeat is older than
 `HB_TIMEOUT` (45 s). Either condition runs `fail_safe`: write `disable`, restore
 `/System/Library/LaunchDaemons/com.apple.SpringBoard.plist` from
-`SpringBoard.plist.stock`, and `launchctl unload/load` it. `classicos-enable`
-puts the Stage 2 job back.
+`SpringBoard.plist.stock`, and `launchctl unload/load` it. `classictouch-shell-enable`
+puts the shell job back.
 
 Intentional restarts inside `RESTART_GRACE` (60 s) are not counted by the
 supervisor or the app crash counter, so a package upgrade plus
-`classicos-enable` in one session cannot disable Stage 2. Unexpected restarts
+`classictouch-shell-enable` in one session cannot disable shell. Unexpected restarts
 are counted, but the counter is cleared after `STABLE` (75 s) of health.
 
 Verified on the device: `SIGSTOP` on the shell produced a stale heartbeat at
-34 s, fail-safe restored stock SpringBoard, and `classicos-enable` restored the
+34 s, fail-safe restored stock SpringBoard, and `classictouch-shell-enable` restored the
 shell. A real reboot started the shell healthy at boot +33 s with no fallback.
 
 ## Input tuning (HID wheel)
@@ -227,7 +227,7 @@ not used. Tunables live in `IPCClassicRootViewController.m`:
   log only lifecycle events and one-shot warnings.
 - **Transitions:** page push, Now Playing fades, Cover Flow album flip and the
   preview art crossfade/pan are enabled in shell mode. The earlier
-  `IPCClassicOSMode()` short-circuits were removed once the HID bridge made
+  `IPCShellMode()` short-circuits were removed once the HID bridge made
   `CATransaction` commits reliable.
 
 ## iTunes sync and SpringBoardServices
@@ -258,15 +258,15 @@ Settings now distinguishes relaunch from leaving the shell:
 
 | Row | Action |
 |---|---|
-| Restart ClassicOS | `IPCShellRecovery markCleanExit` + `exit(0)`; launchd respawns the shell |
+| Restart ClassicTouch Shell | `IPCShellRecovery markCleanExit` + `exit(0)`; launchd respawns the shell |
 | Exit to Stock iOS | writes `request-stock`; supervisor restores the real stock launchd job |
 | Standby | cycles Off / 30s / 1m / 2m / 5m / 10m (default 2m) |
 | Restart Device | writes `request-reboot`; supervisor runs `/sbin/reboot` |
 | Power Off | writes `request-poweroff`; supervisor runs `/sbin/halt` |
-| Return to ClassicOS | shown in the standalone app on stock; writes `request-resume`; supervisor runs `classicos-enable` |
+| Return to ClassicTouch Shell | shown in the standalone app on stock; writes `request-resume`; supervisor runs `classictouch-shell-enable` |
 
 The supervisor handles the request files in both its monitor and standby loops,
-so switching back to ClassicOS needs no SSH. Exiting to stock restores
+so switching back to ClassicTouch Shell needs no SSH. Exiting to stock restores
 `SpringBoard.plist.stock`, which gives Preferences/Cydia the full stock set of
 SpringBoard Mach services.
 

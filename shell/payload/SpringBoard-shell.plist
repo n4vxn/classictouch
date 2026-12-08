@@ -38,12 +38,12 @@
 	</dict>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/usr/libexec/classicos-shell</string>
+		<string>/usr/libexec/classictouch-shell</string>
 	</array>
 	<key>StandardErrorPath</key>
-	<string>/tmp/classicos-shell.log</string>
+	<string>/tmp/classictouch-shell.log</string>
 	<key>StandardOutPath</key>
-	<string>/tmp/classicos-shell.log</string>
+	<string>/tmp/classictouch-shell.log</string>
 	<key>ThrottleInterval</key>
 	<integer>2</integer>
 	<key>UserName</key>

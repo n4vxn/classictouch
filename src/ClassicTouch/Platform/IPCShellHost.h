@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
-// Stage 2 shell abstraction. The UI layer never talks to GraphicsServices or
+// ClassicTouch Shell abstraction. The UI layer never talks to GraphicsServices or
 // IOKit directly; it receives semantic events from these protocols.
 
 @protocol IPCShellHostDelegate <NSObject>

@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-// Safety net for the Stage 2 shell. The launcher wrapper checks the "disable"
+// Safety net for the ClassicTouch Shell. The launcher wrapper checks the "disable"
 // flag and execs stock SpringBoard instead of ClassicTouch. The app increments
 // a crash counter at startup and marks itself healthy after a short run; three
 // early starts in a row create the disable flag.
@@ -21,11 +21,11 @@
 + (void)startHeartbeat;
 + (void)stopHeartbeat;
 // Ask the root supervisor to restart/power off the device, or to switch back
-// to ClassicOS from stock SpringBoard. The app runs as mobile, so these are
+// to ClassicTouch Shell from stock SpringBoard. The app runs as mobile, so these are
 // request files rather than privileged syscalls.
 + (void)requestReboot;
 + (void)requestPowerOff;
-+ (void)requestReturnToClassicOS;
++ (void)requestReturnToShell;
 // Exit to real stock SpringBoard (full stock launchd job, all its services).
 + (void)requestStockMode;
 @end

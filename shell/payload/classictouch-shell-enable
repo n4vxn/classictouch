@@ -1,5 +1,5 @@
 #!/bin/sh
-# Opt in to the ClassicOS Stage 2 shell. Kept separate from install so a bad
+# Opt in to the ClassicTouch Shell. Kept separate from install so a bad
 # build can never activate itself on first boot.
 set -e
 
@@ -33,18 +33,18 @@ case "$VER" in
 	*) UNSUPPORTED="${UNSUPPORTED:+$UNSUPPORTED, }iOS $VER" ;;
 esac
 if [ -n "$UNSUPPORTED" ] && [ "$FORCE" != 1 ]; then
-	echo "ClassicOS Stage 2 currently supports iPod touch 1G (iPod1,1) on iPhone OS 3.1.3."
+	echo "ClassicTouch Shell currently supports iPod touch 1G (iPod1,1) on iPhone OS 3.1.3."
 	echo "Detected: $UNSUPPORTED."
-	echo "Run 'classicos-enable --force' to try anyway."
+	echo "Run 'classictouch-shell-enable --force' to try anyway."
 	exit 1
 fi
 
 mkdir -p "$D"
 
-# A fail-safe restores the real stock job. Put the Stage 2 job back so the
+# A fail-safe restores the real stock job. Put the shell job back so the
 # supervisor (and launchd) can start the launcher again, keeping the stock job
 # saved for the next fallback.
-if [ -e "$SHELL_JOB" ] && ! grep -q 'classicos-shell' "$STOCK" 2>/dev/null; then
+if [ -e "$SHELL_JOB" ] && ! grep -q 'classictouch-shell' "$STOCK" 2>/dev/null; then
 	if [ ! -e "$STOCK_BAK" ] && [ -e "$STOCK" ]; then
 		cp "$STOCK" "$STOCK_BAK" 2>/dev/null || true
 	fi
@@ -55,7 +55,7 @@ if [ -e "$SHELL_JOB" ] && ! grep -q 'classicos-shell' "$STOCK" 2>/dev/null; then
 fi
 
 rm -f "$D/disable" "$D/shell-crashes" "$D/shell-exits" \
-      /Library/ClassicTouch/stage2.hold
+      /Library/ClassicTouch/shell.hold
 # Tell the supervisor the coming restart is intentional, not a crash.
 date +%s > "$D/.restart-requested" 2>/dev/null || echo 0 > "$D/.restart-requested"
 sync
@@ -65,8 +65,8 @@ if [ "$NEED_RELOAD" = 1 ] || ! launchctl list 2>/dev/null | grep -q 'com.apple.S
 	launchctl unload "$STOCK" 2>/dev/null || true
 	launchctl load "$STOCK" 2>/dev/null || true
 else
-	# Job is already the Stage 2 one; just bounce the running shell.
+	# Job is already the shell one; just bounce the running shell.
 	killall ClassicTouch 2>/dev/null || true
 	killall SpringBoard 2>/dev/null || true
 fi
-echo "ClassicOS shell enabled; SpringBoard will relaunch as ClassicTouch."
+echo "ClassicTouch Shell enabled; SpringBoard will relaunch as ClassicTouch."

@@ -1,5 +1,5 @@
-ClassicOS Stage 2 (tech preview)
-===============================
+ClassicTouch Shell (tech preview)
+=================================
 
 This package installs the ClassicTouch shell so it can replace stock
 SpringBoard on an iPod touch 1G running iPhone OS 3.1.3 (build 7E18).
@@ -11,7 +11,7 @@ Activate the shell
 ------------------
 Over SSH (OpenSSH must be installed):
 
-    /usr/libexec/classicos-enable
+    /usr/libexec/classictouch-shell-enable
 
 The device relaunches into ClassicTouch. If the shell fails to become healthy,
 the supervisor automatically switches back to stock SpringBoard.
@@ -21,9 +21,9 @@ Switching without SSH
 Inside ClassicTouch: Settings -> Exit to Stock iOS. The supervisor restores
 the real stock SpringBoard launchd job (so Preferences/Cydia have their full
 services). To come back, open the ClassicTouch app from the stock home screen
-and choose Settings -> Return to ClassicOS. The supervisor switches back.
+and choose Settings -> Return to Shell. The supervisor switches back.
 
-Settings also has Restart ClassicOS (clean relaunch of the shell), Standby
+Settings also has Restart Shell (clean relaunch of the shell), Standby
 (auto-dim/off timeout), Restart Device and Power Off. Hold the power button for
 the same power menu; a short press blanks/wakes the screen. The home button is
 MENU/back (hold returns to the root screen); volume is handled on models that
@@ -31,22 +31,22 @@ have volume buttons.
 
 Return to stock SpringBoard over SSH
 ------------------------------------
-    /usr/libexec/classicos-disable
+    /usr/libexec/classictouch-shell-disable
 
 Remove the package
 ------------------
-    dpkg -r com.n4vxn.classicos
+    dpkg -r com.n4vxn.classictouch.shell
 
 The stock SpringBoard binary and its launchd job are kept as the recovery path.
-"/usr/libexec/classicos-disable" is always safe to run, even with no shell
+"/usr/libexec/classictouch-shell-disable" is always safe to run, even with no shell
 running.
 
 Troubleshooting
 ---------------
 - If the device boots to stock SpringBoard after an update, run
-  "/usr/libexec/classicos-enable" again.
+  "/usr/libexec/classictouch-shell-enable" again.
 - A failed shell writes /var/mobile/Library/ClassicTouch/disable. Remove that
-  file (or run classicos-enable) after fixing the cause.
+  file (or run classictouch-shell-enable) after fixing the cause.
 - Logs: /var/mobile/Library/ClassicTouch/supervisor.log
 - Verbose app logging is off by default. Create
   /var/mobile/Library/ClassicTouch/debug and relaunch to enable it.

@@ -261,7 +261,7 @@ static NSString *IPCSongCountString(NSInteger count) {
 - (IPCMenuScreen *)settingsScreen {
     IPCSettings *settings = [IPCSettings shared];
     BOOL shell = [[IPCShellRuntime shared] isShellMode];
-    BOOL stage2Installed = [[NSFileManager defaultManager]
+    BOOL shellInstalled = [[NSFileManager defaultManager]
         fileExistsAtPath:@"/Library/ClassicTouch/SpringBoard-shell.plist"];
     BOOL stockAvailable = [[NSFileManager defaultManager]
         fileExistsAtPath:@"/System/Library/CoreServices/SpringBoard.app/SpringBoard"];
@@ -286,7 +286,7 @@ static NSString *IPCSongCountString(NSInteger count) {
     r = [IPCMenuRow row:@"Reset Settings" action:IPCMenuActionResetSettings chevron:YES]; [s add:r];
 
     if (shell) {
-        r = [IPCMenuRow row:@"Restart ClassicOS" action:IPCMenuActionRestartClassicOS chevron:YES];
+        r = [IPCMenuRow row:@"Restart Shell" action:IPCMenuActionRestartShell chevron:YES];
         [s add:r];
         if (stockAvailable) {
             r = [IPCMenuRow row:@"Exit to Stock iOS" action:IPCMenuActionExitToStock chevron:YES];
@@ -299,8 +299,8 @@ static NSString *IPCSongCountString(NSInteger count) {
     } else {
         r = [IPCMenuRow row:@"Exit to SpringBoard" action:IPCMenuActionExit chevron:YES];
         [s add:r];
-        if (stage2Installed) {
-            r = [IPCMenuRow row:@"Return to ClassicOS" action:IPCMenuActionReturnToClassicOS chevron:YES];
+        if (shellInstalled) {
+            r = [IPCMenuRow row:@"Return to Shell" action:IPCMenuActionReturnToShell chevron:YES];
             [s add:r];
         }
     }

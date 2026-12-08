@@ -1,7 +1,7 @@
 # Development tools
 
 These utilities are for on-device validation only. They are not part of the
-ClassicTouch or ClassicOS packages.
+ClassicTouch or ClassicTouch Shell packages.
 
 ## sendtouch
 

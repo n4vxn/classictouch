@@ -3,7 +3,7 @@
 // Shell mode: launchd runs this app as com.apple.SpringBoard. A fatal startup
 // failure execs the stock SpringBoard binary in the same process so the job
 // keeps its Mach services. UI system actions are mapped here to clean restart,
-// real stock mode, reboot, power-off, or return-to-ClassicOS.
+// real stock mode, reboot, power-off, or return-to-ClassicTouch Shell.
 //
 // Standalone/overlay mode: the same app runs as a normal application.
 #import "IPCAppDelegate.h"
@@ -110,12 +110,12 @@ static void IPCEnsureWindowServerStarted(UIApplication *app) {
 
 - (void)classicRootDidRequestExitToStock:(id)controller {
     (void)controller;
-    // Keep the Stage 2 job on disk, but mark it disabled. When the supervisor
+    // Keep the shell job on disk, but mark it disabled. When the supervisor
     // is installed, let it restore the real stock launchd job (with all of its
     // SpringBoard Mach services) rather than running stock inside our job.
     [[IPCShellRuntime shared] stop];
     BOOL supervisor = [[NSFileManager defaultManager]
-        fileExistsAtPath:@"/Library/LaunchDaemons/com.n4vxn.classicos-supervisor.plist"];
+        fileExistsAtPath:@"/Library/LaunchDaemons/com.n4vxn.classictouch-shell-supervisor.plist"];
     if (supervisor) {
         [IPCShellRecovery requestStockMode];
         exit(0);
@@ -155,11 +155,11 @@ static void IPCEnsureWindowServerStarted(UIApplication *app) {
     if (power) [power halt];
 }
 
-- (void)classicRootDidRequestReturnToClassicOS:(id)controller {
+- (void)classicRootDidRequestReturnToShell:(id)controller {
     (void)controller;
     // The standalone app can be launched from stock SpringBoard; the root
-    // supervisor picks this request up and runs classicos-enable.
-    [IPCShellRecovery requestReturnToClassicOS];
+    // supervisor picks this request up and runs classictouch-shell-enable.
+    [IPCShellRecovery requestReturnToShell];
     exit(0);
 }
 

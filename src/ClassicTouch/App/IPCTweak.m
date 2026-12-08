@@ -325,7 +325,7 @@ static void repl_menuButtonHeld(id self, SEL _cmd) {
 - (void)didBecomeActive:(NSNotification *)n {
     if (!_installed) return;
     // Coming back from sleep must not leave the stock lock screen or chrome
-    // on top of the ClassicOS window.
+    // on top of the ClassicTouch Shell window.
     [self dismissLockScreen];
     [self hideChrome];
     [_overlay makeKeyAndVisible];
@@ -335,9 +335,9 @@ static void repl_menuButtonHeld(id self, SEL _cmd) {
 - (void)hideRequested:(NSNotification *)n { [self teardownOverlay]; }
 
 - (void)classicRootDidRequestExit:(id)controller {
-    if (IPCClassicOSMode()) {
+    if (IPCShellMode()) {
         // There is no stock home screen to return to. Persist playback state
-        // and let launchd relaunch SpringBoard, which brings ClassicOS back.
+        // and let launchd relaunch SpringBoard, which brings ClassicTouch Shell back.
         [[NSNotificationCenter defaultCenter] postNotificationName:IPCTweakHideNotification
                                                             object:nil];
         sync();

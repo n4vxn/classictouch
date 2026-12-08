@@ -1,4 +1,4 @@
-# ClassicTouch / ClassicOS architecture
+# ClassicTouch / ClassicTouch Shell architecture
 
 This document explains how the code is layered, how a boot and an input event
 flow through it, how the packages are built, and how to add another iPod model
@@ -8,8 +8,8 @@ or OS backend without touching unrelated code.
 
 | Surface | Package | What it is |
 |---|---|---|
-| ClassicTouch | `com.n4vxn.classictouch` | Standalone app + optional MobileSubstrate SpringBoard overlay (Stage 1). |
-| ClassicOS shell | `com.n4vxn.classicos` | Replaces the `com.apple.SpringBoard` launchd job with the ClassicTouch shell (Stage 2), keeping stock SpringBoard as recovery. |
+| ClassicTouch | `com.n4vxn.classictouch` | Standalone app + optional MobileSubstrate SpringBoard overlay. |
+| ClassicTouch Shell | `com.n4vxn.classictouch.shell` | Replaces the `com.apple.SpringBoard` launchd job with the ClassicTouch shell, keeping stock SpringBoard as recovery. |
 
 Both debs ship the same app code. The shell bundle is a second copy of the app
 with bundle id `com.apple.springboard` and `NSPrincipalClass=SpringBoard`.
@@ -24,7 +24,7 @@ src/ClassicTouch/
     SpringBoard.*                   principal class for the shell job
     IPCClassicRootViewController.*  navigation, actions, playback, system delegate
     IPCMenuBuilder.*                builds menu screens (structure only)
-    IPCTweak.*                      Stage 1 MobileSubstrate overlay
+    IPCTweak.*                      overlay MobileSubstrate overlay
   Input/
     IPCWheelInputController.*       HID touch stream -> press/scroll/tap
   Platform/
@@ -48,18 +48,18 @@ src/ClassicTouch/
     IPCFeedback.*                   click/vibrate facade
   Theme/                            colors, layout metrics, assets
   UI/                               wheel, split menu, cover flow, now playing, status bar
-shell/                              shell payload, supervisor, enable/disable
+shell/                              payload, supervisor, enable/disable scripts
 scripts/                            build_v1, package_v1, package_shell
 docs/                               RE notes + this architecture guide
 tools/                              dev-only validation utilities (not shipped)
 ```
 
-## Boot flow (Stage 2 shell)
+## Boot flow (ClassicTouch Shell)
 
 1. launchd starts the `com.apple.SpringBoard` job.
-2. `ProgramArguments` is `/usr/libexec/classicos-shell` (launcher).
+2. `ProgramArguments` is `/usr/libexec/classictouch-shell` (launcher).
 3. The launcher `exec`s the stock SpringBoard binary if `disable` or
-   `stage2.hold` exists; otherwise it `exec`s
+   `shell.hold` exists; otherwise it `exec`s
    `/Applications/ClassicTouchShell.app/ClassicTouch --shell`.
 4. UIKit instantiates the `SpringBoard` principal class, a subclass of
    `IPCShellApplication`. `IPCAppDelegate` creates the window and the root view
@@ -75,7 +75,7 @@ tools/                              dev-only validation utilities (not shipped)
    `IPCMenuBuilder`.
 
 `IPCShellRecovery` writes `shell-healthy`/`shell-heartbeat`; the root
-`classicos-supervisor` daemon watches them and falls back to the stock job if
+`classictouch-shell-supervisor` daemon watches them and falls back to the stock job if
 the shell never starts or its main thread hangs.
 
 ## Input path
@@ -105,7 +105,7 @@ by finger radius so the same travel scrolls the same amount near the inner and
 outer edge. Detent size follows `IPCSettings.wheelSensitivity`.
 
 The UIKit `touchesBegan/Moved/Ended` path remains for the standalone app and
-Stage 1 overlay. In shell mode `wheel.userInteractionEnabled = NO` and the HID
+ClassicTouch overlay. In shell mode `wheel.userInteractionEnabled = NO` and the HID
 controller is enabled.
 
 ### Hardware buttons
@@ -184,22 +184,22 @@ Control files live in `/var/mobile/Library/ClassicTouch` (owned by mobile):
 
 | File | Writer | Meaning |
 |---|---|---|
-| `disable` | crash counter, supervisor, Exit to Stock, classicos-disable | force stock launcher path |
-| `stage2.hold` | install, classicos-disable | Stage 2 opt-in gate |
+| `disable` | crash counter, supervisor, Exit to Stock, classictouch-shell-disable | force stock launcher path |
+| `shell.hold` | install, classictouch-shell-disable | shell opt-in gate |
 | `shell-crashes` | app startup | consecutive unhealthy starts (3 = disable) |
 | `shell-healthy` | app at +10 s | UI reached the run loop |
 | `shell-heartbeat` | app every 5 s | main-thread liveness |
 | `shell-exits` | supervisor | unexpected PID changes |
-| `.restart-requested` | enable/disable/install/Restart ClassicOS | restart is intentional |
+| `.restart-requested` | enable/disable/install/Restart Shell | restart is intentional |
 | `request-stock` | Exit to Stock iOS | supervisor restores the real stock job |
-| `request-resume` | Return to ClassicOS | supervisor runs classicos-enable |
+| `request-resume` | Return to Shell | supervisor runs classictouch-shell-enable |
 | `request-reboot` / `request-poweroff` | Settings / power menu | supervisor runs reboot/halt |
 | `debug` | user | enable `/tmp/classictouch.log` |
 
 The supervisor runs as root, applies a boot health window and heartbeat
 timeout, restores `SpringBoard.plist.stock` on failure, and executes the
-request files. `classicos-enable` restores `SpringBoard-shell.plist`;
-`classicos-disable` sets the flags and lets the launcher run stock.
+request files. `classictouch-shell-enable` restores `SpringBoard-shell.plist`;
+`classictouch-shell-disable` sets the flags and lets the launcher run stock.
 
 ## Build and packaging
 
@@ -207,10 +207,10 @@ Prerequisites: iPhone OS 3.1.3 SDK at `work/sdk/iPhoneOS3.1.3.sdk`, `clang`,
 and `ldid` (signing).
 
 ```sh
-make app                     # build fat app + Stage 1 dylib (build_v1.sh)
+make app                     # build fat app + overlay dylib (build_v1.sh)
 make assets                  # render theme PNGs
 make deb                     # ClassicTouch deb (package_v1.sh)
-make deb-shell               # ClassicOS shell deb (package_shell.sh)
+make deb-shell               # ClassicTouch Shell deb (package_shell.sh)
 ```
 
 `build_v1.sh` compiles the shared `COMMON` objects once per armv6/armv7, links
@@ -219,9 +219,9 @@ package copies the app, rewrites bundle id/display name/principal class, signs
 with the shell entitlements, and adds the launcher, supervisor, recovery job,
 strip/restore scripts, default prefs template and on-device README.
 
-Deb installs are opt-in: `postinst` writes `stage2.hold`; `classicos-enable`
-removes it. `classicos-disable` is always safe. The tweak package keeps its
-overlay `.off` automatically when the Stage 2 shell is installed.
+Deb installs are opt-in: `postinst` writes `shell.hold`; `classictouch-shell-enable`
+removes it. `classictouch-shell-disable` is always safe. The tweak package keeps its
+overlay `.off` automatically when the ClassicTouch Shell is installed.
 
 ## Extending
 
@@ -245,7 +245,7 @@ overlay `.off` automatically when the Stage 2 shell is installed.
    `IPCShellRuntime`.
 4. Implement `IPCPowerDisplayDriver` for that OS (backlight/standby ownership).
 5. Update the launchd job MachServices and entitlements for that OS.
-6. Add a `classicos-enable` compatibility gate and document the support matrix.
+6. Add a `classictouch-shell-enable` compatibility gate and document the support matrix.
 
 The iOS 6 backend (`IPCShellHost6`) is a stub: it returns `NO` so the app
 hands off to stock. Implement `startWithDelegate:`, `eventHost` and
@@ -275,7 +275,7 @@ not included in either deb.
 - Platform ownership lives behind protocols (`IPCShellHost`,
   `IPCEventHost`, `IPCPowerDisplayDriver`); UI never touches IOKit directly.
 - No guessed private APIs: record the symbol/field evidence in
-  `docs/stage2-shell-RE.md` (or a new RE note) and keep a fallback.
+  `docs/shell-shell-RE.md` (or a new RE note) and keep a fallback.
 - No ARC: follow the existing retain/release style; IBOutlets are not used.
 - Prefer semantic names (`IPCLog`, `IPCWheelInputController`) over generic
   helpers; document ownership and threading in headers.

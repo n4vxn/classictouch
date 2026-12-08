@@ -2,7 +2,7 @@
 # Static on-device helper shipped in the shell deb. Every move is guarded by
 # an existence test, so it is safe on any stock iPhone OS 3.x root filesystem.
 set -e
-BACKUP=/Library/ClassicOSBackup
+BACKUP=/Library/ClassicTouchBackup
 
 if [ -e "$BACKUP/Applications/AppStore.app" ]; then mv "$BACKUP/Applications/AppStore.app" "/Applications/"; fi
 if [ -e "$BACKUP/Applications/Calculator.app" ]; then mv "$BACKUP/Applications/Calculator.app" "/Applications/"; fi
@@ -113,4 +113,4 @@ if [ -e "$BACKUP/Locales/System/Library/CoreServices/SpringBoard.app/tr.lproj" ]
 if [ -e "$BACKUP/Locales/System/Library/CoreServices/SpringBoard.app/uk.lproj" ]; then mkdir -p "/System/Library/CoreServices/SpringBoard.app"; mv "$BACKUP/Locales/System/Library/CoreServices/SpringBoard.app/uk.lproj" "/System/Library/CoreServices/SpringBoard.app/"; fi
 if [ -e "$BACKUP/Locales/System/Library/CoreServices/SpringBoard.app/zh_CN.lproj" ]; then mkdir -p "/System/Library/CoreServices/SpringBoard.app"; mv "$BACKUP/Locales/System/Library/CoreServices/SpringBoard.app/zh_CN.lproj" "/System/Library/CoreServices/SpringBoard.app/"; fi
 if [ -e "$BACKUP/Locales/System/Library/CoreServices/SpringBoard.app/zh_TW.lproj" ]; then mkdir -p "/System/Library/CoreServices/SpringBoard.app"; mv "$BACKUP/Locales/System/Library/CoreServices/SpringBoard.app/zh_TW.lproj" "/System/Library/CoreServices/SpringBoard.app/"; fi
-echo "ClassicOS strip reverted"
+echo "ClassicTouch Shell strip reverted"

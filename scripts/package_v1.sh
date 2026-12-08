@@ -58,15 +58,15 @@ cat > work/deb/postinst <<'EOF'
 chmod 755 /Applications/ClassicTouch.app/ClassicTouch 2>/dev/null || true
 chmod 755 /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib 2>/dev/null || true
 chmod -R 755 /Library/ClassicTouch 2>/dev/null || true
-# The Stage 2 shell app uses the com.apple.springboard bundle id, so the
+# The ClassicTouch Shell app uses the com.apple.springboard bundle id, so the
 # overlay dylib must not be active while the shell is installed: MobileSubstrate
-# would inject the Stage 1 UI into the shell process (duplicate classes/freeze).
+# would inject the overlay UI into the shell process (duplicate classes/freeze).
 if [ -e /Applications/ClassicTouchShell.app/ClassicTouch ]; then
   mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist \
      /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off 2>/dev/null || true
   mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib \
      /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off 2>/dev/null || true
-  echo "Stage 2 shell detected: overlay kept disabled (standalone app still works)."
+  echo "ClassicTouch Shell detected: overlay kept disabled (standalone app still works)."
 else
   echo "ClassicTouch installed. Respring to load the SpringBoard overlay:"
   echo "  killall SpringBoard"

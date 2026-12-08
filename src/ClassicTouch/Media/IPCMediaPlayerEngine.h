@@ -4,8 +4,8 @@
 
 // AVAudioPlayer engine. Unlike MPMusicPlayerController this talks to
 // mediaserverd directly and never calls SpringBoardServices, so it is safe
-// inside the SpringBoard overlay and remains safe when ClassicOS replaces
-// SpringBoard in Stage 2.
+// inside the SpringBoard overlay and remains safe when ClassicTouch Shell replaces
+// SpringBoard in shell.
 @interface IPCMediaPlayerEngine : NSObject <AVAudioPlayerDelegate> {
     AVAudioPlayer *_player;
     NSArray *_items;

@@ -61,7 +61,7 @@ static NSTimer *gHeartbeatTimer = nil;
 
     BOOL intentional = [self restartWasRequested];
     if (intentional) {
-        // classicos-enable/disable or the package postinst asked for this
+        // classictouch-shell-enable/disable or the package postinst asked for this
         // restart. Reset the counter so a deploy is never mistaken for a loop.
         [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_CRASHES error:NULL];
     }
@@ -118,7 +118,7 @@ static NSTimer *gHeartbeatTimer = nil;
 }
 
 + (void)markCleanExit {
-    // A user-requested "Restart ClassicOS" must look like a clean relaunch to
+    // A user-requested "Restart ClassicTouch Shell" must look like a clean relaunch to
     // both the app crash counter and the supervisor, not like a crash.
     [self ensureDirectory];
     [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_CRASHES error:NULL];
@@ -137,7 +137,7 @@ static NSTimer *gHeartbeatTimer = nil;
              encoding:NSUTF8StringEncoding error:NULL];
 }
 
-+ (void)requestReturnToClassicOS {
++ (void)requestReturnToShell {
     [self ensureDirectory];
     [self writeEpochToPath:IPC_SHELL_RESUME];
 }

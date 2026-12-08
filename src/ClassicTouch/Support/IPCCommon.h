@@ -41,10 +41,10 @@ extern volatile BOOL IPCHIDDragActive;
 //   /var/mobile/Library/ClassicTouch/debug
 BOOL IPCDebugEnabled(void);
 
-// A restored ClassicOS image drops this marker. It lets the SpringBoard host
+// The shell package drops this marker. It lets the SpringBoard host
 // change exit behaviour without compiling a second tweak.
-static inline BOOL IPCClassicOSMode(void) {
-    return [[NSFileManager defaultManager] fileExistsAtPath:@"/Library/ClassicTouch/classicos"];
+static inline BOOL IPCShellMode(void) {
+    return [[NSFileManager defaultManager] fileExistsAtPath:@"/Library/ClassicTouch/shell"];
 }
 
 static inline CGFloat IPCClamp(CGFloat v, CGFloat lo, CGFloat hi) {

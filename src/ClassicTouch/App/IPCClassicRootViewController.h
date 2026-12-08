@@ -16,13 +16,13 @@
 @protocol IPCClassicRootDelegate <NSObject>
 - (void)classicRootDidRequestExit:(id)controller;
 @optional
-// Stage 2 shell actions. The root only calls these when the delegate
-// implements them, so the Stage 1 overlay keeps its existing exit behaviour.
+// ClassicTouch Shell actions. The root only calls these when the delegate
+// implements them, so the ClassicTouch overlay keeps its existing exit behaviour.
 - (void)classicRootDidRequestRestart:(id)controller;
 - (void)classicRootDidRequestExitToStock:(id)controller;
 - (void)classicRootDidRequestReboot:(id)controller;
 - (void)classicRootDidRequestPowerOff:(id)controller;
-- (void)classicRootDidRequestReturnToClassicOS:(id)controller;
+- (void)classicRootDidRequestReturnToShell:(id)controller;
 @end
 
 @interface IPCClassicRootViewController : UIViewController <IPCWheelControlDelegate, IPCClassicViewTapDelegate, IPCWheelInputDelegate> {

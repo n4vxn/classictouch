@@ -1,20 +1,20 @@
 #!/bin/sh
-# ClassicOS Stage 2 supervisor.
+# ClassicTouch Shell supervisor.
 #
-# Root LaunchDaemon (KeepAlive) that guards the Stage 2 shell:
+# Root LaunchDaemon (KeepAlive) that guards the ClassicTouch Shell:
 #
 #   * the shell writes .../shell-healthy 10s after its UI is up;
 #   * the shell rewrites .../shell-heartbeat every 5s from the main run loop;
 #   * if the health marker never appears within the boot window, or the
 #     heartbeat goes stale (main thread hung), the supervisor writes
-#     .../disable (classicos-shell refuses to start the shell while that
+#     .../disable (classictouch-shell refuses to start the shell while that
 #     exists), restores the stock SpringBoard job from
 #     /Library/ClassicTouch/SpringBoard.plist.stock when present, and runs
 #     launchctl unload/load on it.
 #
 # The app (running as mobile) writes control requests into the same directory:
 #   request-stock    restore the real stock SpringBoard job
-#   request-resume   run classicos-enable and return to the shell
+#   request-resume   run classictouch-shell-enable and return to the shell
 #   request-reboot   /sbin/reboot
 #   request-poweroff /sbin/halt
 # The supervisor handles them in both the monitor and standby loops.
@@ -40,7 +40,7 @@ POWEROFF="$D/request-poweroff"
 RESUME="$D/request-resume"
 STOCKREQ="$D/request-stock"
 
-HOLD=/Library/ClassicTouch/stage2.hold
+HOLD=/Library/ClassicTouch/shell.hold
 SHELL_JOB=/Library/ClassicTouch/SpringBoard-shell.plist
 STOCK_JOB=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
 STOCK_BAK=/Library/ClassicTouch/SpringBoard.plist.stock
@@ -108,9 +108,9 @@ sb_pid() {
 		sed -n 's/^\([0-9][0-9]*\)[[:space:]].*/\1/p'
 }
 
-# True only when the SpringBoard job on disk is the Stage 2 one and Stage 2 is
+# True only when the SpringBoard job on disk is the shell one and shell is
 # allowed. Keeps stock boots completely untouched.
-stage2_active() {
+shell_active() {
 	if [ -e "$HOLD" ] || [ -e "$DISABLE" ]; then
 		return 1
 	fi
@@ -121,7 +121,7 @@ stage2_active() {
 	if cmp -s "$SHELL_JOB" "$STOCK_JOB" 2>/dev/null; then
 		return 0
 	fi
-	grep -q 'classicos-shell' "$STOCK_JOB" 2>/dev/null
+	grep -q 'classictouch-shell' "$STOCK_JOB" 2>/dev/null
 }
 
 restore_stock_job() {
@@ -148,7 +148,7 @@ fail_safe() {
 	mkdir -p "$D" 2>/dev/null || true
 	echo 1 > "$DISABLE" 2>/dev/null || true
 	sync
-	log "FAIL-SAFE: Stage 2 disabled"
+	log "FAIL-SAFE: shell disabled"
 	restore_stock_job
 }
 
@@ -162,8 +162,8 @@ boot_phase() {
 		log "started $((now - BOOT_SEC))s after boot; health window already closed"
 		return 0
 	fi
-	if ! stage2_active; then
-		log "Stage 2 is not active; health check skipped"
+	if ! shell_active; then
+		log "shell is not active; health check skipped"
 		return 0
 	fi
 
@@ -190,7 +190,7 @@ boot_phase() {
 			return 0
 		fi
 		if [ -e "$DISABLE" ] || [ -e "$HOLD" ]; then
-			log "Stage 2 switched off while waiting; health check dropped"
+			log "shell switched off while waiting; health check dropped"
 			return 0
 		fi
 
@@ -224,7 +224,7 @@ health_fresh() {
 	[ "$_h" -ge "$((BOOT_SEC - 5))" ]
 }
 
-# The app runs as mobile. Reboot, power-off and switching back to ClassicOS are
+# The app runs as mobile. Reboot, power-off and switching back to ClassicTouch Shell are
 # privileged, so the UI writes a request file and this root daemon acts on it.
 handle_requests() {
 	if [ -e "$STOCKREQ" ]; then
@@ -257,8 +257,8 @@ handle_requests() {
 	fi
 	if [ -e "$RESUME" ]; then
 		rm -f "$RESUME" 2>/dev/null || true
-		log "return to ClassicOS requested; running classicos-enable"
-		/usr/libexec/classicos-enable >> "$LOG" 2>&1 || log "ERROR: classicos-enable failed"
+		log "return to ClassicTouch Shell requested; running classictouch-shell-enable"
+		/usr/libexec/classictouch-shell-enable >> "$LOG" 2>&1 || log "ERROR: classictouch-shell-enable failed"
 		return 0
 	fi
 }
@@ -269,7 +269,7 @@ monitor() {
 	while :; do
 		handle_requests
 		if [ -e "$DISABLE" ] || [ -e "$HOLD" ]; then
-			log "Stage 2 is off; monitor stopping"
+			log "shell is off; monitor stopping"
 			return 0
 		fi
 
@@ -327,10 +327,10 @@ monitor() {
 	done
 }
 
-# After a fallback (or a manual classicos-disable) the shell is gated by the
+# After a fallback (or a manual classictouch-shell-disable) the shell is gated by the
 # disable flag, so there is nothing to watch. Stay resident instead of exiting,
 # because KeepAlive would just relaunch us in a loop. Resume if the flag is
-# cleared by classicos-enable.
+# cleared by classictouch-shell-enable.
 standby() {
 	while :; do
 		handle_requests
@@ -338,7 +338,7 @@ standby() {
 			log "disable flag cleared; resuming supervision"
 			echo 0 > "$EXITS" 2>/dev/null || true
 			monitor
-			log "Stage 2 is off again; back to standby"
+			log "shell is off again; back to standby"
 		fi
 		sleep 5
 	done
@@ -362,5 +362,5 @@ if [ ! -e "$DISABLE" ] && [ ! -e "$HOLD" ]; then
 	monitor
 fi
 
-log "Stage 2 is off; supervisor standing by"
+log "shell is off; supervisor standing by"
 standby

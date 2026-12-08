@@ -63,7 +63,7 @@
     _viewport.tapDelegate = self;
     _wheel = [[IPCWheelControlView alloc] initWithFrame:CGRectZero];
     _wheel.delegate = self;
-    if (IPCClassicOSMode()) _wheel.userInteractionEnabled = NO;
+    if (IPCShellMode()) _wheel.userInteractionEnabled = NO;
     _wheelInput = [[IPCWheelInputController alloc] initWithWheel:_wheel delegate:self];
     _wheelInput.enabled = [[IPCShellRuntime shared] isShellMode];
     [self.view addSubview:_viewport];
@@ -401,11 +401,11 @@
             [st cycleStandby];
             [[IPCShellRuntime shared] reloadStandby];
             [self replaceCurrentScreen:[_menuBuilder settingsScreen]]; break;
-        case IPCMenuActionRestartClassicOS: [self requestRestartClassicOS]; break;
+        case IPCMenuActionRestartShell: [self requestRestartShell]; break;
         case IPCMenuActionExitToStock: [self requestExitToStock]; break;
         case IPCMenuActionRebootDevice: [self requestRebootDevice]; break;
         case IPCMenuActionPowerOffDevice: [self requestPowerOffDevice]; break;
-        case IPCMenuActionReturnToClassicOS: [self requestReturnToClassicOS]; break;
+        case IPCMenuActionReturnToShell: [self requestReturnToShell]; break;
         case IPCMenuActionExit: [self requestExit]; break;
         default: break;
     }
@@ -444,7 +444,7 @@
 
 - (void)requestExit { if (_exitDelegate) [_exitDelegate classicRootDidRequestExit:self]; else if (_standalone) exit(0); }
 
-- (void)requestRestartClassicOS {
+- (void)requestRestartShell {
     if (_exitDelegate && [_exitDelegate respondsToSelector:@selector(classicRootDidRequestRestart:)])
         [_exitDelegate classicRootDidRequestRestart:self];
     else if (_standalone) exit(0);
@@ -467,9 +467,9 @@
         [_exitDelegate classicRootDidRequestPowerOff:self];
 }
 
-- (void)requestReturnToClassicOS {
-    if (_exitDelegate && [_exitDelegate respondsToSelector:@selector(classicRootDidRequestReturnToClassicOS:)])
-        [_exitDelegate classicRootDidRequestReturnToClassicOS:self];
+- (void)requestReturnToShell {
+    if (_exitDelegate && [_exitDelegate respondsToSelector:@selector(classicRootDidRequestReturnToShell:)])
+        [_exitDelegate classicRootDidRequestReturnToShell:self];
 }
 
 #pragma mark - Audio / UI

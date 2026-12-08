@@ -13,7 +13,7 @@
 
 - (void)load {
     // The shell runs under the com.apple.springboard bundle id, so its
-    // standardUserDefaults is a different domain than the Stage 1 tweak. Read
+    // standardUserDefaults is a different domain than the overlay tweak. Read
     // the tweak's explicit plist first so wheel size/sensitivity carry over.
     NSDictionary *file = [NSDictionary dictionaryWithContentsOfFile:
                           @"/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist"];
