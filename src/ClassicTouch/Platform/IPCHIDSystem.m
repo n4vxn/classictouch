@@ -46,6 +46,13 @@ extern CFArrayRef IOHIDEventGetChildren(IOHIDEventRef event);
 NSString *const IPCHIDTouchNotification = @"IPCHIDTouchNotification";
 volatile BOOL IPCHIDDragActive = NO;
 
+BOOL IPCHIDDebugEnabled(void) {
+    static int enabled = -1;
+    if (enabled < 0)
+        enabled = (access("/var/mobile/Library/ClassicTouch/hid-debug", F_OK) == 0);
+    return enabled != 0;
+}
+
 static IPCHIDSystem *gHIDSystem = nil;
 static IPCHIDSystem *gActiveHIDSystem = nil;
 
@@ -179,10 +186,12 @@ static void *IPCHIDThreadMain(void *ctx) {
             x = (float)IOHIDEventGetIntegerValue(finger, kIPCHIDFieldDigitizerX);
             y = (float)IOHIDEventGetIntegerValue(finger, kIPCHIDFieldDigitizerY);
         }
-        IPCLibraryLog([NSString stringWithFormat:@"hid: coords parent=%.4f,%.4f child=%.4f,%.4f",
-                       px, py, x, y]);
+        if (IPCHIDDebugEnabled()) {
+            IPCLibraryLog([NSString stringWithFormat:@"hid: coords parent=%.4f,%.4f child=%.4f,%.4f",
+                           px, py, x, y]);
+        }
         static BOOL dumped = NO;
-        if (!dumped && count > 0) {
+        if (!dumped && count > 0 && IPCHIDDebugEnabled()) {
             dumped = YES;
             NSMutableString *pf = [NSMutableString string];
             NSMutableString *cf = [NSMutableString string];
@@ -222,8 +231,10 @@ static void *IPCHIDThreadMain(void *ctx) {
             phase = 1;
             _fingerDown = NO;
         }
-        IPCLibraryLog([NSString stringWithFormat:@"hid: digitizer n=%d x=%.1f y=%.1f phase=%d",
-                       (int)count, x, y, phase]);
+        if (IPCHIDDebugEnabled()) {
+            IPCLibraryLog([NSString stringWithFormat:@"hid: digitizer n=%d x=%.1f y=%.1f phase=%d",
+                           (int)count, x, y, phase]);
+        }
         if (phase == 0) IPCHIDDragActive = NO;
         else if (phase == 6) IPCHIDDragActive = YES;
         if (_delegate)

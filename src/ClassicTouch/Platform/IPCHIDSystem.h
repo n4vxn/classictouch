@@ -13,6 +13,11 @@
 
 extern NSString *const IPCHIDTouchNotification;
 
+// Hot-path logging is off by default. Create this file to trace raw HID
+// events while diagnosing input; remove it to return to normal.
+//   /var/mobile/Library/ClassicTouch/hid-debug
+BOOL IPCHIDDebugEnabled(void);
+
 typedef enum {
     IPCHIDButtonMenuDown = 0,
     IPCHIDButtonMenuUp,

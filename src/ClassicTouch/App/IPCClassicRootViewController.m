@@ -771,7 +771,15 @@ static NSString *IPCSongCountString(NSInteger n) {
     }
     _hidScrollAccum += delta;
 
-    const float kDetent = 0.55f;
+    // Detent size follows the on-device Click Wheel Sensitivity setting. The
+    // HID path is angular, so this is the only place sensitivity applies now.
+    float kDetent;
+    switch (_wheel.sensitivity) {
+        case IPCWheelSensitivityVeryLow: kDetent = 0.60f; break;
+        case IPCWheelSensitivityLow:     kDetent = 0.52f; break;
+        case IPCWheelSensitivityHigh:    kDetent = 0.38f; break;
+        default:                         kDetent = 0.45f; break;
+    }
     while (_hidScrollAccum >= kDetent) {
         _hidHadMove = YES;
         [self wheelDidRotateForward:_wheel];
@@ -850,7 +858,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 #pragma mark - IPCWheelControlDelegate
 
 - (void)wheelDidRotateForward:(IPCWheelControlView *)wheel {
-    IPCLibraryLog(@"root: rotate forward");
+    if (IPCHIDDebugEnabled()) IPCLibraryLog(@"root: rotate forward");
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];
@@ -865,7 +873,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)wheelDidRotateBackward:(IPCWheelControlView *)wheel {
-    IPCLibraryLog(@"root: rotate backward");
+    if (IPCHIDDebugEnabled()) IPCLibraryLog(@"root: rotate backward");
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:-1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];
@@ -958,7 +966,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)wheelDidTapSelect:(IPCWheelControlView *)wheel {
-    IPCLibraryLog(@"root: tap select");
+    if (IPCHIDDebugEnabled()) IPCLibraryLog(@"root: tap select");
     if (_viewport.nowPlaying) { [_viewport nowPlayingSelect]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         [self playCoverFlowAlbumSelection];

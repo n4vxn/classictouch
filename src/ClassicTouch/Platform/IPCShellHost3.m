@@ -239,8 +239,15 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
                           [NSNumber numberWithInt:phase], @"phase", nil];
     [[NSNotificationCenter defaultCenter] postNotificationName:IPCHIDTouchNotification
                                                         object:nil userInfo:info];
-    // Force the layer tree to CARenderServer now, not on the next event.
-    [CATransaction flush];
+    // Down/up must appear immediately. Moves are throttled to ~20 fps: a fast
+    // wheel spin otherwise forces a full Classic canvas redraw per HID sample
+    // and the main thread falls behind the finger.
+    static CFAbsoluteTime lastMoveFlush = 0.0;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (phase != 6 || (now - lastMoveFlush) >= 0.05) {
+        [CATransaction flush];
+        if (phase == 6) lastMoveFlush = now;
+    }
 }
 
 - (void)postHIDMove:(NSDictionary *)info {
@@ -268,7 +275,9 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
         if (_hidPostValid) {
             CGFloat dx = x - _lastHIDPost.x;
             CGFloat dy = y - _lastHIDPost.y;
-            if (sqrtf(dx * dx + dy * dy) < 16.0f) return;
+            // A few pixels is enough to be a real move; the main loop coalesces
+            // any that pile up. A large dead-zone made small turns feel dead.
+            if (sqrtf(dx * dx + dy * dy) < 4.0f) return;
         }
         _lastHIDPost = CGPointMake(x, y);
         _hidPostValid = YES;

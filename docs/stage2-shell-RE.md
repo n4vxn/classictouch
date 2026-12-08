@@ -206,6 +206,24 @@ Verified on the device: `SIGSTOP` on the shell produced a stale heartbeat at
 34 s, fail-safe restored stock SpringBoard, and `classicos-enable` restored the
 shell. A real reboot started the shell healthy at boot +33 s with no fallback.
 
+## Input tuning (HID wheel)
+
+The shell drives the wheel from HID directly, so the UIKit wheel thresholds are
+not used. Tunables live in `IPCClassicRootViewController.m`:
+
+- **Sensitivity:** the Settings "Click Wheel Sensitivity" value now selects the
+  angular detent (Very Low 0.60, Low 0.52, Medium 0.45, High 0.38 rad). At a
+  mid-ring radius of ~62 px this is ~24-39 px of finger travel per row.
+- **Move threshold:** HID moves are forwarded after 4 px (was 16 px); the main
+  loop coalesces any that pile up.
+- **Render cadence:** the bridge flushes at most every 50 ms for moves and
+  always for down/up. `setPreviewType:` no longer forces a synchronous
+  full-canvas draw when the type is unchanged, which was the main per-detent
+  cost.
+- **Logging:** raw per-event HID logging is off. Create
+  `/var/mobile/Library/ClassicTouch/hid-debug` to trace coordinates, phases and
+  rotations; delete it to return to normal.
+
 ## iTunes sync and SpringBoardServices
 
 Host-side check with `libimobiledevice` while the shell owned the job:

@@ -546,6 +546,10 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
 }
 
 - (void)setPreviewType:(IPCCPreviewType)type {
+    // refreshPreview assigns this on every wheel detent. Only redraw when the
+    // pane contents actually change, otherwise each tick forces a synchronous
+    // full-canvas draw and the list falls behind the wheel.
+    if (_previewType == type) return;
     _previewType = type;
     [self updatePreviewArtVisibility];
     [self setNeedsDisplay];
