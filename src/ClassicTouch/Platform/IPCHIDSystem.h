@@ -11,6 +11,8 @@
 //   sub_411CC  digitizer -> GSEvent
 //   sub_3FA2C  IOHIDEventSystemSetProperty("DisplayBrightness", ...)
 
+extern NSString *const IPCHIDTouchNotification;
+
 typedef enum {
     IPCHIDButtonMenuDown = 0,
     IPCHIDButtonMenuUp,
@@ -27,13 +29,16 @@ typedef enum {
 @protocol IPCHIDSystemDelegate <NSObject>
 - (void)hidSystem:(IPCHIDSystem *)system button:(IPCHIDButton)button down:(BOOL)down;
 - (void)hidSystem:(IPCHIDSystem *)system digitizerTouches:(NSInteger)count
-                x:(float)x y:(float)y;
+                x:(float)x y:(float)y phase:(int)phase handInfo:(unsigned int)handInfo;
 @end
 
 @interface IPCHIDSystem : NSObject {
+@public
     void *_system;
+@protected
     id<IPCHIDSystemDelegate> _delegate;
     BOOL _running;
+    BOOL _fingerDown;
 }
 + (IPCHIDSystem *)shared;
 

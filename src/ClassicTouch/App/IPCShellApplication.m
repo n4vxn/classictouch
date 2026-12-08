@@ -1,5 +1,7 @@
 #import "IPCShellApplication.h"
 #import "IPCShellHost.h"
+#import "IPCMediaLibrary.h"
+#import <dlfcn.h>
 
 // UIKit dispatches hardware GSEvents onto the principal UIApplication instance.
 // On 3.1.3 these methods are no-ops in UIKit and exist only as override points,

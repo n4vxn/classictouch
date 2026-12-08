@@ -2,6 +2,7 @@
 #import "IPCCommon.h"
 #import "IPCShellHost.h"
 #import "IPCShellRecovery.h"
+#import "IPCMediaLibrary.h"
 #include <unistd.h>
 
 // In shell mode the launchd job's ProgramArguments is our wrapper, so simply
@@ -17,32 +18,72 @@ static void IPCHandoffToStockSpringBoard(void) {
     exit(0);
 }
 
+// Make sure QuartzCore's window/render server is up before the first UIWindow.
+// Without it, layer-tree commits can sit until the next GSEvent wakes the loop.
+static void IPCEnsureWindowServerStarted(UIApplication *app) {
+    SEL startSel = NSSelectorFromString(@"_startWindowServerIfNecessary");
+    if ([app respondsToSelector:startSel])
+        [app performSelector:startSel];
+
+    Class serverClass = NSClassFromString(@"CAWindowServer");
+    if (!serverClass) {
+        IPCLibraryLog(@"ws: no CAWindowServer");
+        return;
+    }
+
+    id server = nil;
+    SEL runningSel = NSSelectorFromString(@"serverIfRunning");
+    SEL serverSel = NSSelectorFromString(@"server");
+    if ([serverClass respondsToSelector:runningSel])
+        server = [serverClass performSelector:runningSel];
+    if (!server && [serverClass respondsToSelector:serverSel])
+        server = [serverClass performSelector:serverSel];
+
+    IPCLibraryLog([NSString stringWithFormat:@"ws: server=%@", server]);
+    if (server && [server respondsToSelector:@selector(displays)]) {
+        NSArray *displays = [server performSelector:@selector(displays)];
+        IPCLibraryLog([NSString stringWithFormat:@"ws: displays=%d", (int)[displays count]]);
+    }
+}
+
 @implementation IPCAppDelegate
 
 - (void)applicationDidFinishLaunching:(UIApplication *)application {
     if ([application respondsToSelector:@selector(setStatusBarHidden:animated:)])
         [application setStatusBarHidden:YES animated:NO];
 
+    IPCLibraryLog(@"shell: didFinishLaunching");
     BOOL shell = [[IPCShellRuntime shared] isShellMode];
     if (shell && ![IPCShellRecovery recordStartup]) {
         IPCHandoffToStockSpringBoard();
         return;
     }
 
+    IPCEnsureWindowServerStarted(application);
+    IPCLibraryLog(@"shell: window alloc");
     _window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
     _window.backgroundColor = [UIColor blackColor];
+    IPCLibraryLog(@"shell: window allocated");
+    IPCLibraryLog(@"shell: root init");
     _root = [[IPCClassicRootViewController alloc] initWithExitDelegate:self];
+    IPCLibraryLog(@"shell: root allocated");
     _root.standalone = YES;
     _root.view.frame = _window.bounds;
+    IPCLibraryLog(@"shell: add root view");
     [_window addSubview:_root.view];
+    IPCLibraryLog(@"shell: make key");
     [_window makeKeyAndVisible];
+    IPCLibraryLog(@"shell: key visible");
     [_root refreshFromAudio];
+    IPCLibraryLog(@"shell: window ready");
 
     if (shell) {
+        IPCLibraryLog(@"shell: startWithRoot");
         if (![[IPCShellRuntime shared] startWithRoot:_root]) {
             IPCHandoffToStockSpringBoard();
             return;
         }
+        IPCLibraryLog(@"shell: started");
         [IPCShellRecovery performSelector:@selector(recordHealthy)
                               withObject:nil afterDelay:10.0];
     }

@@ -34,21 +34,12 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
         UInt32 category = kAudioSessionCategory_MediaPlayback;
         AudioSessionSetProperty(kAudioSessionProperty_AudioCategory,
                                 sizeof(category), &category);
-        AudioSessionSetActive(true);
+        // Do NOT activate the session or touch MPMediaLibrary here. In the
+        // shell there is no SpringBoardServices/MediaLibrary server, and both
+        // calls can block startup. Activation happens in playSongs:, and the
+        // library is built from files by IPCMediaLibrary.
 
         _engine = [[IPCMediaPlayerEngine alloc] init];
-
-        // iTunes sync posts this notification when the media database changes.
-        Class libClass = NSClassFromString(@"MPMediaLibrary");
-        if (libClass && [libClass respondsToSelector:@selector(defaultMediaLibrary)]) {
-            id lib = [libClass performSelector:@selector(defaultMediaLibrary)];
-            if ([lib respondsToSelector:@selector(beginGeneratingLibraryChangeNotifications)])
-                [lib performSelector:@selector(beginGeneratingLibraryChangeNotifications)];
-            [[NSNotificationCenter defaultCenter] addObserver:self
-                                                     selector:@selector(libraryDidChange:)
-                                                         name:MPMediaLibraryDidChangeNotification
-                                                       object:lib];
-        }
 
         // Persist the playback queue/position when the app goes to the
         // background or is terminated. On 3.1.3 there is no automatic
@@ -80,12 +71,6 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
 }
 
 - (void)dealloc {
-    Class libClass = NSClassFromString(@"MPMediaLibrary");
-    if (libClass && [libClass respondsToSelector:@selector(defaultMediaLibrary)]) {
-        id lib = [libClass performSelector:@selector(defaultMediaLibrary)];
-        if ([lib respondsToSelector:@selector(endGeneratingLibraryChangeNotifications)])
-            [lib performSelector:@selector(endGeneratingLibraryChangeNotifications)];
-    }
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_playRetryTimer invalidate];
     [_engine release];

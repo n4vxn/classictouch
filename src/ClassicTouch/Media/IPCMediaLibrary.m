@@ -262,6 +262,10 @@ static id IPCValue(id obj, NSString *key) {
 }
 
 + (NSArray *)songs {
+    // iOS 3 has no MediaLibrary server once SpringBoard is replaced; asking
+    // MPMediaQuery blocks for seconds. Use the file/tag library directly.
+    if (![self assetURLSupported]) return [self songsFromFiles];
+
     NSArray *native = nil;
     if ([self isSupported] && [MPMediaQuery respondsToSelector:@selector(songsQuery)]) {
         @try {

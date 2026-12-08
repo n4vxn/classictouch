@@ -12,16 +12,41 @@
 }
 
 - (void)load {
+    // The shell runs under the com.apple.springboard bundle id, so its
+    // standardUserDefaults is a different domain than the Stage 1 tweak. Read
+    // the tweak's explicit plist first so wheel size/sensitivity carry over.
+    NSDictionary *file = [NSDictionary dictionaryWithContentsOfFile:
+                          @"/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist"];
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if ([defaults objectForKey:@"ipc.wheelSize"])
-        _wheelSize = (IPCWheelSize)[defaults integerForKey:@"ipc.wheelSize"];
-    else
-        _wheelSize = IPCWheelSizeMedium;
-    _wheelSensitivity = (IPCWheelSensitivity)[defaults integerForKey:@"ipc.wheelSensitivity"];
-    _coverFlowAppearance = (IPCCoverFlowAppearance)[defaults integerForKey:@"ipc.coverFlow"];
-    _clickSoundEnabled = [defaults objectForKey:@"ipc.clickSound"] ? [defaults boolForKey:@"ipc.clickSound"] : YES;
-    _vibrateEnabled = [defaults objectForKey:@"ipc.vibrate"] ? [defaults boolForKey:@"ipc.vibrate"] : YES;
-    _splitScreenEnabled = [defaults objectForKey:@"ipc.split"] ? [defaults boolForKey:@"ipc.split"] : YES;
+
+    id v = [file objectForKey:@"ipc.wheelSize"];
+    if (!v) v = [defaults objectForKey:@"ipc.wheelSize"];
+    _wheelSize = v ? (IPCWheelSize)[v integerValue] : IPCWheelSizeMedium;
+
+    v = [file objectForKey:@"ipc.wheelSensitivity"];
+    if (!v) v = [defaults objectForKey:@"ipc.wheelSensitivity"];
+    // Default high in the shell: raw HID moves are small and need a low
+    // threshold to produce a wheel tick.
+    _wheelSensitivity = v ? (IPCWheelSensitivity)[v integerValue]
+                          : IPCWheelSensitivityHigh;
+
+    v = [file objectForKey:@"ipc.coverFlow"];
+    if (!v) v = [defaults objectForKey:@"ipc.coverFlow"];
+    _coverFlowAppearance = v ? (IPCCoverFlowAppearance)[v integerValue]
+                             : IPCCoverFlowOriginal;
+
+    v = [file objectForKey:@"ipc.clickSound"];
+    if (!v) v = [defaults objectForKey:@"ipc.clickSound"];
+    _clickSoundEnabled = v ? [v boolValue] : YES;
+
+    v = [file objectForKey:@"ipc.vibrate"];
+    if (!v) v = [defaults objectForKey:@"ipc.vibrate"];
+    _vibrateEnabled = v ? [v boolValue] : YES;
+
+    v = [file objectForKey:@"ipc.split"];
+    if (!v) v = [defaults objectForKey:@"ipc.split"];
+    _splitScreenEnabled = v ? [v boolValue] : YES;
+
     _touchScreenEnabled = NO;
     if (_wheelSize > IPCWheelSizeLarge) _wheelSize = IPCWheelSizeMedium;
     if (_wheelSensitivity > IPCWheelSensitivityHigh) _wheelSensitivity = IPCWheelSensitivityMedium;

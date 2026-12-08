@@ -14,6 +14,12 @@
     BOOL _standalone;
     IPCClassicView *_viewport;
     IPCWheelControlView *_wheel;
+    CGPoint _hidScrollLast;
+    BOOL _hidScrollValid;
+    float _hidScrollAccum;
+    BOOL _hidDragMarked;
+    CGPoint _hidDownPoint;
+    BOOL _hidHadMove;
     NSInteger _cfDirection;
     CGFloat _cfArcAccum;
     NSTimeInterval _cfLastStepTime;

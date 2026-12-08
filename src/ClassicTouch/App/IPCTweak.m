@@ -5,9 +5,18 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+extern void IPCLibraryLog(NSString *message);
+typedef struct __GSEvent *GSEventRef;
+extern int GSEventGetType(GSEventRef event);
+
+@interface NSObject (IPCPrivateContext)
+- (unsigned)contextIdAtPosition:(CGPoint)point;
+@end
+
 static IMP orig_appDidFinish = NULL;
 static IMP orig_menuButtonUp = NULL;
 static IMP orig_menuButtonHeld = NULL;
+static IMP orig_handleEventWithNew = NULL;
 
 static BOOL repl_isLocked(id self, SEL _cmd) { return NO; }
 static BOOL repl_isDeviceLocked(id self, SEL _cmd) { return NO; }
@@ -40,7 +49,21 @@ static void repl_appDidFinishLaunching(id self, SEL _cmd, id app) {
     [[IPCTweak shared] installOverlay];
 }
 
+static void repl_handleEventWithNew(id self, SEL _cmd, id event, id newEvent) {
+    int type = event ? GSEventGetType((GSEventRef)event) : -1;
+    IPCLibraryLog([NSString stringWithFormat:@"tweak: event type=%d", type]);
+    if (event && (type == 0 || type == 1 || type == 2)) {
+        unsigned char *rec = (unsigned char *)event + 8;
+        NSMutableString *hex = [NSMutableString string];
+        int i;
+        for (i = 0; i < 0x70; i++) [hex appendFormat:@"%02x", rec[i]];
+        IPCLibraryLog([NSString stringWithFormat:@"tweak: raw type=%d %@", type, hex]);
+    }
+    if (orig_handleEventWithNew) ((void (*)(id, SEL, id, id))orig_handleEventWithNew)(self, _cmd, event, newEvent);
+}
+
 static void repl_menuButtonUp(id self, SEL _cmd, id event) {
+    IPCLibraryLog([NSString stringWithFormat:@"tweak: menuButtonUp overlay=%d", [[IPCTweak shared] isOverlayInstalled]]);
     IPCTweak *tweak = [IPCTweak shared];
     if ([tweak isOverlayInstalled]) {
         if (![tweak menuHeld]) [tweak hardwareMenuTap];
@@ -103,6 +126,12 @@ static void repl_menuButtonHeld(id self, SEL _cmd) {
                                              selector:@selector(didBecomeActive:)
                                                  name:UIApplicationDidBecomeActiveNotification
                                                object:nil];
+
+    Class uiapp = NSClassFromString(@"UIApplication");
+    if (uiapp) {
+        IPCReplace(uiapp, sel_registerName("handleEvent:withNewEvent:"),
+                   (IMP)repl_handleEventWithNew, &orig_handleEventWithNew);
+    }
 
     Class away = NSClassFromString(@"SBAwayController");
     if (away) {
@@ -171,6 +200,19 @@ static void repl_menuButtonHeld(id self, SEL _cmd) {
     [_overlay makeKeyAndVisible];
     [_root refreshFromAudio];
     _installed = YES;
+
+    @try {
+        Class serverClass = NSClassFromString(@"CAWindowServer");
+        id server = [serverClass performSelector:@selector(serverIfRunning)];
+        NSArray *displays = [server performSelector:@selector(displays)];
+        id display = [displays objectAtIndex:0];
+        unsigned ctx = [display contextIdAtPosition:CGPointMake(160.0f, 240.0f)];
+        IPCLibraryLog([NSString stringWithFormat:@"tweak: display contextIdAtPosition=%u", ctx]);
+        unsigned ctx2 = [display contextIdAtPosition:CGPointMake(160.0f, 400.0f)];
+        IPCLibraryLog([NSString stringWithFormat:@"tweak: display contextIdAtPosition2=%u", ctx2]);
+    } @catch (NSException *e) {
+        IPCLibraryLog([NSString stringWithFormat:@"tweak: contextId error %@", [e reason]]);
+    }
 
     [self hideChrome];
     [self dismissLockScreen];

@@ -2,6 +2,9 @@
 #import "IPCClassicView.h"
 #import "IPCClassicTheme.h"
 #import "IPCWheelControlView.h"
+#import "IPCHIDSystem.h"
+#import <QuartzCore/QuartzCore.h>
+#include <math.h>
 #import "IPCFeedback.h"
 #import "IPCSettings.h"
 #import "IPCMenuModels.h"
@@ -52,6 +55,11 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)viewDidLoad {
+    IPCLibraryLog(@"root: viewDidLoad");
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(hidTouchMoved:)
+                                                 name:IPCHIDTouchNotification
+                                               object:nil];
     [super viewDidLoad];
 
     _viewport = [[IPCClassicView alloc] initWithFrame:CGRectZero];
@@ -59,6 +67,7 @@ static NSString *IPCSongCountString(NSInteger n) {
     _viewport.tapDelegate = self;
     _wheel = [[IPCWheelControlView alloc] initWithFrame:CGRectZero];
     _wheel.delegate = self;
+    if (IPCClassicOSMode()) _wheel.userInteractionEnabled = NO;
     [self.view addSubview:_viewport];
     [self.view addSubview:_wheel];
 
@@ -95,6 +104,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)viewWillAppear:(BOOL)animated {
+    IPCLibraryLog(@"root: viewWillAppear");
     [super viewWillAppear:animated];
     if ([[UIApplication sharedApplication] respondsToSelector:@selector(setStatusBarHidden:animated:)])
         [[UIApplication sharedApplication] setStatusBarHidden:YES animated:NO];
@@ -663,6 +673,9 @@ static NSString *IPCSongCountString(NSInteger n) {
     }
     [self refreshFromAudio];
     [self refreshPreview];
+    [_viewport setNeedsDisplay];
+    [[_viewport layer] displayIfNeeded];
+    [CATransaction flush];
 }
 
 - (void)replaceCurrentScreen:(IPCMenuScreen *)screen {
@@ -696,6 +709,80 @@ static NSString *IPCSongCountString(NSInteger n) {
 #pragma mark - Audio / UI
 
 - (void)audioChanged:(NSNotification *)n { [self refreshFromAudio]; }
+
+- (void)hidTouchMoved:(NSNotification *)n {
+    NSDictionary *d = [n userInfo];
+    float x = [[d objectForKey:@"x"] floatValue];
+    float y = [[d objectForKey:@"y"] floatValue];
+    int phase = [[d objectForKey:@"phase"] intValue];
+    CGPoint p = CGPointMake(x, y);
+
+    if (phase == 0) {
+        _hidDownPoint = p;
+        _hidHadMove = NO;
+        _hidScrollLast = p;
+        _hidScrollValid = YES;
+        _hidScrollAccum = 0.0f;
+        _hidDragMarked = NO;
+        [_wheel showHIDPressAtPoint:p];
+        return;
+    }
+    if (phase == 1) {
+        if (_hidScrollValid && !_hidHadMove) [_wheel tapHIDAtPoint:p];
+        else [_wheel clearHIDPress];
+        _hidScrollValid = NO;
+        _hidScrollAccum = 0.0f;
+        return;
+    }
+    if (phase != 6 || !_hidScrollValid || !_wheel) return;
+
+    CGPoint center = [_wheel convertPoint:
+        CGPointMake(_wheel.bounds.size.width * 0.5f,
+                    _wheel.bounds.size.height * 0.5f) toView:nil];
+
+    // Only the ring scrolls. Touches on the centre button (Select) or outside
+    // the wheel are not rotation; near the centre atan2 also jumps wildly.
+    IPCWheelZone zone = [_wheel zoneForHIDPoint:p];
+    if (zone == IPCWheelZoneNone || zone == IPCWheelZoneSelect) {
+        _hidScrollLast = p;
+        return;
+    }
+
+    // Any ring movement beyond a tap slop is a drag, even if it does not
+    // cross a detent. Without this the release is treated as a cardinal tap.
+    if (!_hidHadMove && hypotf(p.x - _hidDownPoint.x, p.y - _hidDownPoint.y) > 12.0f)
+        _hidHadMove = YES;
+    if (!_hidDragMarked) {
+        _hidDragMarked = YES;
+        [_wheel clearHIDPress];
+    }
+
+    float a1 = atan2f(_hidScrollLast.y - center.y, _hidScrollLast.x - center.x);
+    float a2 = atan2f(p.y - center.y, p.x - center.x);
+    float delta = a2 - a1;
+    if (delta > (float)M_PI) delta -= 2.0f * (float)M_PI;
+    if (delta < -(float)M_PI) delta += 2.0f * (float)M_PI;
+    _hidScrollLast = p;
+
+    // Drop residual bias immediately when the drag reverses direction.
+    if ((_hidScrollAccum > 0.0f && delta < 0.0f) ||
+        (_hidScrollAccum < 0.0f && delta > 0.0f)) {
+        _hidScrollAccum = 0.0f;
+    }
+    _hidScrollAccum += delta;
+
+    const float kDetent = 0.55f;
+    while (_hidScrollAccum >= kDetent) {
+        _hidHadMove = YES;
+        [self wheelDidRotateForward:_wheel];
+        _hidScrollAccum -= kDetent;
+    }
+    while (_hidScrollAccum <= -kDetent) {
+        _hidHadMove = YES;
+        [self wheelDidRotateBackward:_wheel];
+        _hidScrollAccum += kDetent;
+    }
+}
 
 - (void)libraryChanged:(NSNotification *)n {
     // The library often finishes loading after the first screen was built.
@@ -763,6 +850,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 #pragma mark - IPCWheelControlDelegate
 
 - (void)wheelDidRotateForward:(IPCWheelControlView *)wheel {
+    IPCLibraryLog(@"root: rotate forward");
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];
@@ -777,6 +865,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)wheelDidRotateBackward:(IPCWheelControlView *)wheel {
+    IPCLibraryLog(@"root: rotate backward");
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:-1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];
@@ -869,6 +958,7 @@ static NSString *IPCSongCountString(NSInteger n) {
 }
 
 - (void)wheelDidTapSelect:(IPCWheelControlView *)wheel {
+    IPCLibraryLog(@"root: tap select");
     if (_viewport.nowPlaying) { [_viewport nowPlayingSelect]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         [self playCoverFlowAlbumSelection];

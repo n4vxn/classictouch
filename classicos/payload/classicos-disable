@@ -5,5 +5,6 @@ mkdir -p /var/mobile/Library/ClassicTouch
 echo 1 > /var/mobile/Library/ClassicTouch/disable
 echo 1 > /Library/ClassicTouch/stage2.hold
 sync
+killall ClassicTouch 2>/dev/null || true
 killall SpringBoard 2>/dev/null || true
 echo "ClassicOS shell disabled; stock SpringBoard will relaunch."

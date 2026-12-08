@@ -1,4 +1,5 @@
 #import "IPCPreviewArtView.h"
+#import "IPCCommon.h"
 #import "IPCMenuModels.h"
 #import <QuartzCore/QuartzCore.h>
 #import <stdlib.h>
@@ -276,12 +277,17 @@ static const CGPoint kIPCPreviewDirections[8][2] = {
     _itemIndex = index;
     _displayed = YES;
 
-    [UIView beginAnimations:@"ipcPreviewFade" context:NULL];
-    [UIView setAnimationDuration:1.0];
-    [UIView setAnimationCurve:UIViewAnimationCurveLinear];
-    oldView.alpha = 0.0f;
-    newView.alpha = 1.0f;
-    [UIView commitAnimations];
+    if (IPCClassicOSMode()) {
+        oldView.alpha = 0.0f;
+        newView.alpha = 1.0f;
+    } else {
+        [UIView beginAnimations:@"ipcPreviewFade" context:NULL];
+        [UIView setAnimationDuration:1.0];
+        [UIView setAnimationCurve:UIViewAnimationCurveLinear];
+        oldView.alpha = 0.0f;
+        newView.alpha = 1.0f;
+        [UIView commitAnimations];
+    }
 
     [self syncPersistentIDFromCurrentItem];
     [self startPanOnView:newView];
@@ -294,6 +300,10 @@ static const CGPoint kIPCPreviewDirections[8][2] = {
     CGRect start = [self frameForAlignment:_panStart];
     CGRect end = [self frameForAlignment:_panEnd];
 
+    if (IPCClassicOSMode()) {
+        view.frame = end;
+        return;
+    }
     view.frame = start;
     [UIView beginAnimations:@"ipcPreviewPan" context:NULL];
     [UIView setAnimationDuration:7.0];

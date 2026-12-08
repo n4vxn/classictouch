@@ -33,6 +33,7 @@ extern NSString *const IPCAudioLibraryDidChangeNotification;
 extern NSString *const IPCTweakExitNotification;
 extern NSString *const IPCTweakShowNotification;
 extern NSString *const IPCTweakHideNotification;
+extern volatile BOOL IPCHIDDragActive;
 
 // A restored ClassicOS image drops this marker. It lets the SpringBoard host
 // change exit behaviour without compiling a second tweak.

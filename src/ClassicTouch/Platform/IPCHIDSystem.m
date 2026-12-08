@@ -1,4 +1,6 @@
 #import "IPCHIDSystem.h"
+#import "IPCMediaLibrary.h"
+#import <pthread.h>
 #import <CoreFoundation/CoreFoundation.h>
 #include <unistd.h>
 
@@ -29,6 +31,8 @@ extern CFArrayRef IOHIDEventGetChildren(IOHIDEventRef event);
 #define kIPCHIDFieldKeyboardDown       0x30002
 #define kIPCHIDFieldDigitizerX         0xB0000
 #define kIPCHIDFieldDigitizerY         0xB0001
+#define kIPCHIDFieldDigitizerTouch     0xB0009
+#define kIPCHIDFieldHandInfo           0xB0007
 
 // HID usage page / usages (Consumer page 0x0C).
 #define kIPCHIDPageConsumer     0x0C
@@ -39,20 +43,57 @@ extern CFArrayRef IOHIDEventGetChildren(IOHIDEventRef event);
 #define kIPCHIDUsageHeadset     0x21
 #define kIPCHIDUsageRinger      0x2E
 
+NSString *const IPCHIDTouchNotification = @"IPCHIDTouchNotification";
+volatile BOOL IPCHIDDragActive = NO;
+
 static IPCHIDSystem *gHIDSystem = nil;
+static IPCHIDSystem *gActiveHIDSystem = nil;
+
+static void *IPCHIDThreadMain(void *ctx);
 
 static void IPCHIDEventCallback(void *target, void *refcon,
                                 IOHIDEventSystemRef sender, IOHIDEventRef event) {
-    (void)target; (void)sender;
-    IPCHIDSystem *system = (IPCHIDSystem *)refcon;
-    if (system && event)
-        [system performSelectorOnMainThread:@selector(handleRawEvent:)
-                                 withObject:(id)event waitUntilDone:NO];
+    (void)target; (void)refcon; (void)sender;
+    // Every callback creates autoreleased strings/numbers; without a pool they
+    // leak and spam _NSAutoreleaseNoPool on the HID thread.
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    IPCHIDSystem *system = gActiveHIDSystem;
+    if (system && event) {
+        [system handleRawEvent:(id)event];
+    }
+    [pool release];
 }
 
 @interface IPCHIDSystem (Private)
 - (void)handleRawEvent:(id)event;
 @end
+
+static void *IPCHIDThreadMain(void *ctx) {
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    IPCHIDSystem *self = (IPCHIDSystem *)ctx;
+
+    IPCLibraryLog(@"hid: thread start");
+    self->_system = IOHIDEventSystemCreate(kCFAllocatorDefault);
+    IPCLibraryLog([NSString stringWithFormat:@"hid: create=%p", self->_system]);
+    if (self->_system) {
+        int openResult = IOHIDEventSystemOpen((IOHIDEventSystemRef)self->_system,
+                                              IPCHIDEventCallback, self, NULL, NULL);
+        IPCLibraryLog([NSString stringWithFormat:@"hid: open rc=%d", openResult]);
+    } else {
+        NSLog(@"ClassicTouch: could not create HID event system");
+    }
+
+    // Keep this thread's run loop alive for the HID callback.
+    CFRunLoopSourceContext sc = {0};
+    CFRunLoopSourceRef keep = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &sc);
+    if (keep) {
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), keep, kCFRunLoopDefaultMode);
+        CFRelease(keep);
+    }
+    CFRunLoopRun();
+    [pool release];
+    return NULL;
+}
 
 @implementation IPCHIDSystem
 
@@ -64,22 +105,17 @@ static void IPCHIDEventCallback(void *target, void *refcon,
 - (BOOL)startWithDelegate:(id<IPCHIDSystemDelegate>)delegate {
     if (_running) { _delegate = delegate; return YES; }
     _delegate = delegate;
+    gActiveHIDSystem = self;
 
-    _system = IOHIDEventSystemCreate(kCFAllocatorDefault);
-    if (!_system) {
-        NSLog(@"ClassicTouch: could not create HID event system");
-        return NO;
-    }
-    // refcon must be self so the callback can find us. Stock passes 0.
-    if (IOHIDEventSystemOpen((IOHIDEventSystemRef)_system, IPCHIDEventCallback,
-                             self, NULL, NULL) == 0) {
-        NSLog(@"ClassicTouch: could not open HID event system");
-        CFRelease((CFTypeRef)_system);
-        _system = NULL;
-        return NO;
-    }
     _running = YES;
-    return YES;
+    pthread_t tid;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    int rc = pthread_create(&tid, &attr, IPCHIDThreadMain, self);
+    pthread_attr_destroy(&attr);
+    IPCLibraryLog([NSString stringWithFormat:@"hid: pthread_create rc=%d", rc]);
+    return (rc == 0);
 }
 
 - (void)stop {
@@ -134,13 +170,65 @@ static void IPCHIDEventCallback(void *target, void *refcon,
     if (type == kIPCHIDEventDigitizer) {
         CFArrayRef children = IOHIDEventGetChildren(event);
         NSInteger count = children ? (NSInteger)CFArrayGetCount(children) : 0;
+        // Digitizer x/y are INTEGER fields on 3.1.3; GetFloatValue returns 0.
+        double px = (double)IOHIDEventGetIntegerValue(event, kIPCHIDFieldDigitizerX);
+        double py = (double)IOHIDEventGetIntegerValue(event, kIPCHIDFieldDigitizerY);
         float x = 0.0f, y = 0.0f;
         if (count > 0) {
             IOHIDEventRef finger = (IOHIDEventRef)CFArrayGetValueAtIndex(children, 0);
-            x = (float)IOHIDEventGetFloatValue(finger, kIPCHIDFieldDigitizerX);
-            y = (float)IOHIDEventGetFloatValue(finger, kIPCHIDFieldDigitizerY);
+            x = (float)IOHIDEventGetIntegerValue(finger, kIPCHIDFieldDigitizerX);
+            y = (float)IOHIDEventGetIntegerValue(finger, kIPCHIDFieldDigitizerY);
         }
-        if (_delegate) [_delegate hidSystem:self digitizerTouches:count x:x y:y];
+        IPCLibraryLog([NSString stringWithFormat:@"hid: coords parent=%.4f,%.4f child=%.4f,%.4f",
+                       px, py, x, y]);
+        static BOOL dumped = NO;
+        if (!dumped && count > 0) {
+            dumped = YES;
+            NSMutableString *pf = [NSMutableString string];
+            NSMutableString *cf = [NSMutableString string];
+            unsigned f;
+            for (f = 0xB0000; f <= 0xB0010; f++) {
+                [pf appendFormat:@"%X:i%ld/f%.4f ", f,
+                 IOHIDEventGetIntegerValue(event, f),
+                 IOHIDEventGetFloatValue(event, f)];
+                if (f == 0xB0000 || f == 0xB0001 || f == 0xB0005 || f == 0xB0006 ||
+                    f == 0xB0007 || f == 0xB0009 || f == 0xB000A)
+                    [cf appendFormat:@"%X:i%ld/f%.4f ", f,
+                     IOHIDEventGetIntegerValue((IOHIDEventRef)CFArrayGetValueAtIndex(children, 0), f),
+                     IOHIDEventGetFloatValue((IOHIDEventRef)CFArrayGetValueAtIndex(children, 0), f)];
+            }
+            IPCLibraryLog([NSString stringWithFormat:@"hid: parent fields %@", pf]);
+            IPCLibraryLog([NSString stringWithFormat:@"hid: child fields %@", cf]);
+        }
+        if (x == 0.0f && y == 0.0f) {
+            x = (float)px;
+            y = (float)py;
+        }
+        long handInfo = IOHIDEventGetIntegerValue(event, kIPCHIDFieldHandInfo);
+        long touching = 0;
+        if (count > 0) {
+            IOHIDEventRef finger = (IOHIDEventRef)CFArrayGetValueAtIndex(children, 0);
+            touching = IOHIDEventGetIntegerValue(finger, kIPCHIDFieldDigitizerTouch);
+        }
+        int phase;
+        if (touching) {
+            phase = _fingerDown ? 6 : 0; // moved : down
+            _fingerDown = YES;
+        } else {
+            // The digitizer can emit several "not touching" events after one
+            // lift. Sending each as an up confuses UIKit's touch tracker and
+            // defers touchesEnded to the next event. Only send the real up.
+            if (!_fingerDown) return;
+            phase = 1;
+            _fingerDown = NO;
+        }
+        IPCLibraryLog([NSString stringWithFormat:@"hid: digitizer n=%d x=%.1f y=%.1f phase=%d",
+                       (int)count, x, y, phase]);
+        if (phase == 0) IPCHIDDragActive = NO;
+        else if (phase == 6) IPCHIDDragActive = YES;
+        if (_delegate)
+            [_delegate hidSystem:self digitizerTouches:count x:x y:y
+                            phase:phase handInfo:(unsigned int)handInfo];
         return;
     }
 }

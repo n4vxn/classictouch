@@ -1,16 +1,31 @@
 #import "IPCShellHost.h"
 #import "IPCShellHost6.h"
 #import "IPCHIDSystem.h"
+#import "IPCGSEventPump.h"
+#import "IPCMediaLibrary.h"
 #import "IPCCommon.h"
 #import <dlfcn.h>
 #import <mach/mach.h>
 #import <objc/message.h>
 #include <unistd.h>
+#include <math.h>
+#include <pthread.h>
+#import <QuartzCore/QuartzCore.h>
 
 typedef struct __GSEvent *GSEventRef;
 typedef void (*GSEventCallback)(GSEventRef event, void *info);
 
 extern int reboot2(int howto);
+
+static pthread_mutex_t gHIDBridgeLock = PTHREAD_MUTEX_INITIALIZER;
+static float gHIDBridgeX, gHIDBridgeY;
+static int gHIDBridgePhase;
+static BOOL gHIDBridgePending;
+static CFRunLoopSourceRef gHIDBridgeSource = NULL;
+
+static void IPCHIDMainSourcePerform(void *info) {
+    [(id)info performSelector:@selector(deliverPendingHIDTouch)];
+}
 
 static void *IPCGSHandle(void) {
     static void *handle = NULL;
@@ -54,6 +69,8 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
     NSTimer *_lockTimer;
     BOOL _menuHeld;
     BOOL _lockHeld;
+    CGPoint _lastHIDPost;
+    BOOL _hidPostValid;
 }
 @end
 
@@ -74,13 +91,12 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
 - (BOOL)startWithDelegate:(id<IPCShellHostDelegate>)delegate {
     _delegate = delegate;
 
-    // PurpleSystemEventPort is the GraphicsServices system event port. It is
-    // what routes touches and hardware buttons to the system UI app. The
-    // GraphicsServices server owns this name and pumps it for us, so we must
-    // NOT bootstrap_check_in it a second time.
-    IPCGSRegisterPurplePort("PurpleSystemEventPort");
-    IPCGSGetPurplePort();
-    IPCGSRegisterEventCallback(IPCShellGSEventCallback, self);
+    // PurpleSystemEventPort is already checked in by UIKit/libGraphicsServices
+    // because this app is the com.apple.SpringBoard job and returns YES from
+    // +registerForSystemEvents. Calling GSRegisterPurpleNamedPort here aborts
+    // the process ("Couldn't register PurpleSystemEventPort"). Do not touch it.
+
+    [self startHIDBridge];
 
     // On iOS 3-5 SpringBoard is the HID server. Without this the shell gets no
     // touch and no hardware buttons at all.
@@ -174,12 +190,90 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
     if (_delegate) [_delegate shellLockButtonHeld];
 }
 
+- (void)startHIDBridge {
+    if (gHIDBridgeSource) return;
+    CFRunLoopSourceContext ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.info = self;
+    ctx.perform = IPCHIDMainSourcePerform;
+    gHIDBridgeSource = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &ctx);
+    if (gHIDBridgeSource)
+        CFRunLoopAddSource(CFRunLoopGetMain(), gHIDBridgeSource, kCFRunLoopCommonModes);
+    IPCLibraryLog([NSString stringWithFormat:@"hid: bridge source=%p", gHIDBridgeSource]);
+}
+
+- (void)pushHIDTouchX:(float)x y:(float)y phase:(int)phase {
+    pthread_mutex_lock(&gHIDBridgeLock);
+    // Never let a move overwrite an undelivered down or up.
+    if (gHIDBridgePending && (gHIDBridgePhase == 0 || gHIDBridgePhase == 1) && phase == 6) {
+        pthread_mutex_unlock(&gHIDBridgeLock);
+        return;
+    }
+    gHIDBridgeX = x;
+    gHIDBridgeY = y;
+    gHIDBridgePhase = phase;
+    gHIDBridgePending = YES;
+    pthread_mutex_unlock(&gHIDBridgeLock);
+
+    if (gHIDBridgeSource) {
+        CFRunLoopSourceSignal(gHIDBridgeSource);
+        CFRunLoopWakeUp(CFRunLoopGetMain());
+    }
+}
+
+- (void)deliverPendingHIDTouch {
+    pthread_mutex_lock(&gHIDBridgeLock);
+    if (!gHIDBridgePending) {
+        pthread_mutex_unlock(&gHIDBridgeLock);
+        return;
+    }
+    float x = gHIDBridgeX;
+    float y = gHIDBridgeY;
+    int phase = gHIDBridgePhase;
+    gHIDBridgePending = NO;
+    pthread_mutex_unlock(&gHIDBridgeLock);
+
+    NSDictionary *info = [NSDictionary dictionaryWithObjectsAndKeys:
+                          [NSNumber numberWithFloat:x], @"x",
+                          [NSNumber numberWithFloat:y], @"y",
+                          [NSNumber numberWithInt:phase], @"phase", nil];
+    [[NSNotificationCenter defaultCenter] postNotificationName:IPCHIDTouchNotification
+                                                        object:nil userInfo:info];
+    // Force the layer tree to CARenderServer now, not on the next event.
+    [CATransaction flush];
+}
+
+- (void)postHIDMove:(NSDictionary *)info {
+    [[NSNotificationCenter defaultCenter] postNotificationName:IPCHIDTouchNotification
+                                                        object:nil userInfo:info];
+}
+
 - (void)hidSystem:(IPCHIDSystem *)system digitizerTouches:(NSInteger)count
-                x:(float)x y:(float)y {
-    // TODO(stage2-touch): build a __GSEvent from the HID digitizer children and
-    // deliver it to PurpleSystemEventPort with GSSendEvent, mirroring stock
-    // sub_411CC. Until that lands the shell has buttons/backlight but no touch.
-    (void)system; (void)count; (void)x; (void)y;
+                x:(float)x y:(float)y phase:(int)phase handInfo:(unsigned int)handInfo {
+    (void)system;
+    if (count <= 0) return;
+    // Only down/up go through UIKit. Moves go straight to the wheel, and are
+    // coalesced here on the HID thread so the main thread is never flooded.
+    // Touch GSEvents are no longer sent to UIKit: its touch dispatch in the
+    // shell defers every touch by one event. The HID bridge drives the wheel.
+    if (phase == 0 || phase == 1) {
+        if (phase == 0) {
+            _lastHIDPost = CGPointMake(x, y);
+            _hidPostValid = YES;
+        } else {
+            _hidPostValid = NO;
+        }
+        [self pushHIDTouchX:x y:y phase:phase];
+    } else if (phase == 6) {
+        if (_hidPostValid) {
+            CGFloat dx = x - _lastHIDPost.x;
+            CGFloat dy = y - _lastHIDPost.y;
+            if (sqrtf(dx * dx + dy * dy) < 16.0f) return;
+        }
+        _lastHIDPost = CGPointMake(x, y);
+        _hidPostValid = YES;
+        [self pushHIDTouchX:x y:y phase:6];
+    }
 }
 
 @end
@@ -295,8 +389,12 @@ static void IPCShellGSEventCallback(GSEventRef event, void *info) {
 - (BOOL)startWithDelegate:(id<IPCShellHostDelegate>)delegate {
     // Event host starts the HID system first; the power host then uses its
     // brightness properties.
-    if (![_eventHost startWithDelegate:delegate]) return NO;
-    if (![_powerHost start]) return NO;
+    IPCLibraryLog(@"host: event start");
+    if (![_eventHost startWithDelegate:delegate]) { IPCLibraryLog(@"host: event failed"); return NO; }
+    IPCLibraryLog(@"host: event ok");
+    IPCLibraryLog(@"host: power start");
+    if (![_powerHost start]) { IPCLibraryLog(@"host: power failed"); return NO; }
+    IPCLibraryLog(@"host: power ok");
     return YES;
 }
 

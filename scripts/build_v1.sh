@@ -45,6 +45,7 @@ COMMON=(
   "$SRC/App/IPCClassicRootViewController.m"
   "$SRC/App/IPCShellApplication.m"
   "$SRC/Platform/IPCHIDSystem.m"
+  "$SRC/Platform/IPCGSEventPump.m"
   "$SRC/Platform/IPCShellHost.m"
   "$SRC/Platform/IPCShellHost3.m"
   "$SRC/Platform/IPCShellHost6.m"
@@ -67,7 +68,7 @@ for ARCH in $ARCHS; do
   done
 
   APP_OBJS=("${OBJS[@]}")
-  for f in "$SRC/App/IPCAppDelegate.m" "$SRC/App/main.m"; do
+  for f in "$SRC/App/IPCAppDelegate.m" "$SRC/App/main.m" "$SRC/App/SpringBoard.m"; do
     o="$ARCH_OBJ/$(basename "${f%.m}").o"
     clang "${CFLAGS[@]}" -c "$f" -o "$o"
     APP_OBJS+=("$o")

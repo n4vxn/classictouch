@@ -5,7 +5,7 @@
 	<key>EmbeddedPrivilegeDispensation</key>
 	<true/>
 	<key>KeepAlive</key>
-	<integer>1</integer>
+	<true/>
 	<key>Label</key>
 	<string>com.apple.SpringBoard</string>
 	<key>MachServices</key>
@@ -20,8 +20,6 @@
 			<key>ResetAtClose</key>
 			<true/>
 		</dict>
-		<key>com.apple.SBUserNotification</key>
-		<true/>
 		<key>com.apple.iohideventsystem</key>
 		<dict>
 			<key>ResetAtClose</key>
@@ -37,18 +35,15 @@
 			<key>ResetAtClose</key>
 			<true/>
 		</dict>
-		<key>com.apple.springboard.services</key>
-		<dict>
-			<key>ResetAtClose</key>
-			<true/>
-		</dict>
-		<key>com.apple.springboard.watchdogserver</key>
-		<true/>
 	</dict>
 	<key>ProgramArguments</key>
 	<array>
 		<string>/usr/libexec/classicos-shell</string>
 	</array>
+	<key>StandardErrorPath</key>
+	<string>/tmp/classicos-shell.log</string>
+	<key>StandardOutPath</key>
+	<string>/tmp/classicos-shell.log</string>
 	<key>ThrottleInterval</key>
 	<integer>2</integer>
 	<key>UserName</key>

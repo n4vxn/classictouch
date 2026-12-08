@@ -43,6 +43,7 @@ typedef enum {
 
     CGPoint _touchStart;
     CGPoint _touchLast;
+    CGPoint _hidLastPoint;
     NSTimeInterval _touchStartTime;
     NSTimeInterval _lastRotationTime;
     BOOL _trackingWheel;
@@ -74,5 +75,18 @@ typedef enum {
 // Center button diameter as a fraction of the view width. Defaults to
 // 0.15 / 0.2175 / 0.30 for small / medium / large wheels.
 @property (nonatomic, assign) CGFloat centerButtonRatio;
+
+// Direct HID drag feed for the shell replacement, where UIKit does not
+// deliver touchesMoved for synthetic GSEvents. Point is in window coords.
+- (void)moveHIDTouchToPoint:(CGPoint)windowPoint;
+
+// The HID bridge uses this so a scroll does not end as a cardinal tap.
+- (void)markHIDDrag;
+
+// Direct HID input for the shell. These bypass UIKit's deferred touch queue.
+- (IPCWheelZone)zoneForHIDPoint:(CGPoint)windowPoint;
+- (void)showHIDPressAtPoint:(CGPoint)windowPoint;
+- (void)tapHIDAtPoint:(CGPoint)windowPoint;
+- (void)clearHIDPress;
 
 @end

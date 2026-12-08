@@ -16,7 +16,6 @@ mkdir -p "$ROOT/Applications" "$ROOT/Library/ClassicTouch" \
          "$ROOT/usr/libexec" "$ROOT/var/mobile/Library/Preferences" \
          "$ROOT/DEBIAN" work/shell-deb
 
-cp -R "$APP" "$ROOT/Applications/"
 # UIKit registers <bundle-id>.UIKit.migserver. The job advertises
 # com.apple.springboard.UIKit.migserver, so the shell bundle must use the stock
 # bundle id. The standalone ClassicTouch.app keeps its own id.
@@ -24,6 +23,10 @@ cp -R "$APP" "$ROOT/Applications/ClassicTouchShell.app"
 plutil -replace CFBundleIdentifier -string com.apple.springboard \
        "$ROOT/Applications/ClassicTouchShell.app/Info.plist"
 plutil -replace CFBundleDisplayName -string SpringBoard \
+       "$ROOT/Applications/ClassicTouchShell.app/Info.plist"
+# UIKit's system-app/event-pump path checks NSPrincipalClass; it must match the
+# stock SpringBoard principal, not the standalone ClassicTouch class.
+plutil -replace NSPrincipalClass -string SpringBoard \
        "$ROOT/Applications/ClassicTouchShell.app/Info.plist"
 if command -v ldid >/dev/null 2>&1; then
   ldid -S"classicos/payload/ClassicTouchShell.entitlements" \
@@ -35,8 +38,6 @@ cp classicos/payload/classicos-enable "$ROOT/usr/libexec/"
 cp classicos/payload/classicos-disable "$ROOT/usr/libexec/"
 cp build/classicos/strip-apps-static.sh "$ROOT/Library/ClassicTouch/"
 cp build/classicos/restore-apps-static.sh "$ROOT/Library/ClassicTouch/"
-cp classicos/payload/com.n4vxn.classictouch.plist \
-   "$ROOT/var/mobile/Library/Preferences/"
 touch "$ROOT/Library/ClassicTouch/classicos"
 
 chmod 755 "$ROOT/usr/libexec/classicos-shell" \
@@ -45,8 +46,7 @@ chmod 755 "$ROOT/usr/libexec/classicos-shell" \
           "$ROOT/Library/ClassicTouch/strip-apps-static.sh" \
           "$ROOT/Library/ClassicTouch/restore-apps-static.sh"
 chmod 644 "$ROOT/Library/ClassicTouch/SpringBoard-shell.plist" \
-          "$ROOT/Library/ClassicTouch/classicos" \
-          "$ROOT/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist"
+          "$ROOT/Library/ClassicTouch/classicos"
 
 cat > "$ROOT/DEBIAN/control" <<EOF
 Package: $PKG
@@ -66,6 +66,8 @@ set -e
 STOCK=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
 BACKUP=/Library/ClassicTouch/SpringBoard.plist.stock
 mkdir -p /Library/ClassicTouch /var/mobile/Library/ClassicTouch
+chown 501:501 /var/mobile/Library/ClassicTouch 2>/dev/null || true
+chmod 755 /var/mobile/Library/ClassicTouch
 # Stage 2 is opt-in: install leaves stock SpringBoard in charge until
 # /usr/libexec/classicos-enable is run over SSH.
 touch /Library/ClassicTouch/stage2.hold
@@ -80,9 +82,15 @@ chmod 755 /usr/libexec/classicos-shell
 chown 501:501 /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist 2>/dev/null || true
 chmod 600 /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist
 # Avoid a second overlay UI when the safe ClassicTouch package is also present.
+# Disable both halves of the Stage 1 overlay so MobileSubstrate cannot inject
+# it into the shell process (it caused duplicate ObjC classes and a freeze).
 if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist ]; then
   mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist \
-     /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.classicos-disabled
+     /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off
+fi
+if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib ]; then
+  mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib \
+     /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off
 fi
 rm -f /var/mobile/Library/ClassicTouch/disable /var/mobile/Library/ClassicTouch/shell-crashes
 sh /Library/ClassicTouch/strip-apps-static.sh || true
@@ -94,14 +102,20 @@ EOF
 
 cat > "$ROOT/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
+# Only tear down on real removal, never on an upgrade (dpkg passes "upgrade").
+if [ "$1" != "remove" ]; then exit 0; fi
 STOCK=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
 BACKUP=/Library/ClassicTouch/SpringBoard.plist.stock
 if [ -e "$BACKUP" ]; then cp "$BACKUP" "$STOCK"; fi
 rm -f /usr/libexec/classicos-shell /usr/libexec/classicos-enable /usr/libexec/classicos-disable
 sh /Library/ClassicTouch/restore-apps-static.sh || true
-if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.classicos-disabled ]; then
-  mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.classicos-disabled \
+if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off ]; then
+  mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off \
      /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist
+fi
+if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off ]; then
+  mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off \
+     /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib
 fi
 launchctl unload "$STOCK" 2>/dev/null || true
 launchctl load "$STOCK" 2>/dev/null || true
@@ -110,6 +124,8 @@ EOF
 
 cat > "$ROOT/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
+# Do not delete the new package's files during an upgrade.
+if [ "$1" != "remove" ] && [ "$1" != "purge" ]; then exit 0; fi
 rm -f /Library/ClassicTouch/SpringBoard-shell.plist \
       /Library/ClassicTouch/strip-apps-static.sh \
       /Library/ClassicTouch/restore-apps-static.sh \
