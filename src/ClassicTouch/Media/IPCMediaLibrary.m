@@ -4,7 +4,42 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import <AudioToolbox/AudioToolbox.h>
 
+@interface IPCMediaLibrary (Private)
++ (NSArray *)songsFromFiles;
++ (BOOL)assetURLSupported;
+@end
+
+static void IPCLibLog(NSString *message) {
+    NSString *path = @"/tmp/classictouch-library.log";
+    NSString *line = [message stringByAppendingString:@"\n"];
+    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!fh) {
+        [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    } else {
+        [fh seekToEndOfFile];
+        [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+        [fh closeFile];
+    }
+}
+
+void IPCLibraryLog(NSString *message) { IPCLibLog(message); }
+
 @implementation IPCMediaLibrary
+
+static id IPCValue(id obj, NSString *key) {
+    @try {
+        return [obj valueForProperty:key];
+    } @catch (NSException *e) {
+        return nil;
+    }
+}
+
++ (BOOL)assetURLSupported {
+    NSString *v = [[UIDevice currentDevice] systemVersion];
+    NSArray *p = [v componentsSeparatedByString:@"."];
+    NSInteger major = [p count] ? [[p objectAtIndex:0] integerValue] : 3;
+    return major >= 4;
+}
 
 + (BOOL)isSupported {
     return NSClassFromString(@"MPMediaQuery") != nil;
@@ -12,21 +47,24 @@
 
 + (IPCMediaItem *)wrap:(MPMediaItem *)mi {
     if (!mi) return nil;
+    IPCLibLog(@"wrap: enter");
     IPCMediaItem *it = [[[IPCMediaItem alloc] init] autorelease];
-    id v = [mi valueForProperty:MPMediaItemPropertyTitle];
+    id v = IPCValue(mi, MPMediaItemPropertyTitle);
     it.title = ([v isKindOfClass:[NSString class]] ? v : @"Unknown");
-    v = [mi valueForProperty:MPMediaItemPropertyArtist];
+    v = IPCValue(mi, MPMediaItemPropertyArtist);
     if ([v isKindOfClass:[NSString class]]) it.artist = v;
-    v = [mi valueForProperty:MPMediaItemPropertyAlbumTitle];
+    v = IPCValue(mi, MPMediaItemPropertyAlbumTitle);
     if ([v isKindOfClass:[NSString class]]) it.album = v;
-    v = [mi valueForProperty:MPMediaItemPropertyAlbumArtist];
+    v = IPCValue(mi, MPMediaItemPropertyAlbumArtist);
     if ([v isKindOfClass:[NSString class]]) it.albumArtist = v;
-    v = [mi valueForProperty:MPMediaItemPropertyPlaybackDuration];
+    v = IPCValue(mi, MPMediaItemPropertyPlaybackDuration);
     if (v) it.duration = [v doubleValue];
-    v = [mi valueForProperty:MPMediaItemPropertyPersistentID];
+    v = IPCValue(mi, MPMediaItemPropertyPersistentID);
     if (v) it.persistentID = [v unsignedLongLongValue];
     it.nativeItem = mi;
+    IPCLibLog(@"wrap: fileurl");
     it.fileURL = [self fileURLForMediaItem:mi];
+    IPCLibLog(@"wrap: done");
     return it;
 }
 
@@ -72,6 +110,7 @@
     static NSDictionary *index = nil;
     @synchronized (self) {
         if (index) return index;
+        IPCLibLog(@"index: start");
         NSMutableDictionary *map = [NSMutableDictionary dictionary];
         NSString *root = @"/var/mobile/Media/iTunes_Control/Music";
         NSFileManager *fm = [NSFileManager defaultManager];
@@ -108,37 +147,41 @@
             AudioFileClose(af);
         }
         index = [map copy];
+        IPCLibLog([NSString stringWithFormat:@"index: done keys=%d", (int)[index count]]);
         return index;
     }
 }
 
 + (NSURL *)fileURLForMediaItem:(id)mi {
-    NSArray *keys = [NSArray arrayWithObjects:
-                     @"assetURL", @"filePath", @"URL", @"path", @"location", nil];
-    NSUInteger i;
-    for (i = 0; i < [keys count]; i++) {
-        id v = nil;
-        @try {
-            v = [mi valueForProperty:[keys objectAtIndex:i]];
-        } @catch (NSException *e) {
-            v = nil;
-        }
-        if ([v isKindOfClass:[NSURL class]]) return v;
-        if ([v isKindOfClass:[NSString class]] && [v length]) {
-            if ([v hasPrefix:@"file://"]) return [NSURL URLWithString:v];
-            return [NSURL fileURLWithPath:v];
+    IPCLibLog(@"fileURL: enter");
+
+    // Asking MPMediaItem for assetURL/private path keys on iPhone OS 3 can
+    // hang or abort inside MediaLibrary. Only iOS 4+ has the real asset URL.
+    if ([self assetURLSupported]) {
+        id v = IPCValue(mi, @"assetURL");
+        if ([v isKindOfClass:[NSURL class]]) {
+            IPCLibLog(@"fileURL: assetURL");
+            return v;
         }
     }
 
-    id title = [mi valueForProperty:MPMediaItemPropertyTitle];
-    id artist = [mi valueForProperty:MPMediaItemPropertyArtist];
-    id album = [mi valueForProperty:MPMediaItemPropertyAlbumTitle];
+    IPCLibLog(@"fileURL: index");
+    id title = IPCValue(mi, MPMediaItemPropertyTitle);
+    id artist = IPCValue(mi, MPMediaItemPropertyArtist);
+    id album = IPCValue(mi, MPMediaItemPropertyAlbumTitle);
     NSArray *lookup = [self indexKeysForTitle:title artist:artist album:album];
     NSDictionary *index = [self musicFileIndex];
+    IPCLibLog(@"fileURL: index ready");
+
+    NSUInteger i;
     for (i = 0; i < [lookup count]; i++) {
         NSString *path = [index objectForKey:[lookup objectAtIndex:i]];
-        if ([path length]) return [NSURL fileURLWithPath:path];
+        if ([path length]) {
+            IPCLibLog([NSString stringWithFormat:@"fileURL: hit %@", path]);
+            return [NSURL fileURLWithPath:path];
+        }
     }
+    IPCLibLog(@"fileURL: miss");
     return nil;
 }
 
@@ -152,9 +195,96 @@
     return out;
 }
 
++ (NSArray *)songsFromFiles {
+    static NSArray *cached = nil;
+    @synchronized (self) {
+        if (cached) return cached;
+
+        NSMutableArray *out = [NSMutableArray array];
+        NSString *root = @"/var/mobile/Media/iTunes_Control/Music";
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSInteger seen = 0, openFail = 0, infoFail = 0;
+        IPCLibLog([NSString stringWithFormat:@"scan root=%@ exists=%d readable=%d",
+                   root, [fm fileExistsAtPath:root], [fm isReadableFileAtPath:root]]);
+        NSDirectoryEnumerator *e = [fm enumeratorAtPath:root];
+        NSString *rel;
+        while ((rel = [e nextObject])) {
+            NSString *ext = [[rel pathExtension] lowercaseString];
+            if (!([ext isEqualToString:@"mp3"] || [ext isEqualToString:@"m4a"] ||
+                  [ext isEqualToString:@"aac"] || [ext isEqualToString:@"wav"] ||
+                  [ext isEqualToString:@"aif"] || [ext isEqualToString:@"aiff"] ||
+                  [ext isEqualToString:@"alac"] || [ext isEqualToString:@"m4b"]))
+                continue;
+            seen++;
+            if (seen < 4) IPCLibLog([NSString stringWithFormat:@"scan file %@", rel]);
+
+            NSString *path = [root stringByAppendingPathComponent:rel];
+            NSURL *url = [NSURL fileURLWithPath:path];
+            AudioFileID af = NULL;
+            if (AudioFileOpenURL((CFURLRef)url, kAudioFileReadPermission, 0, &af) != noErr) {
+                openFail++;
+                continue;
+            }
+
+            CFDictionaryRef info = NULL;
+            UInt32 size = sizeof(info);
+            if (AudioFileGetProperty(af, kAudioFilePropertyInfoDictionary, &size, &info) == noErr && info) {
+                NSDictionary *d = (NSDictionary *)info;
+                IPCMediaItem *it = [[[IPCMediaItem alloc] init] autorelease];
+
+                id title = [d objectForKey:@"title"];
+                id artist = [d objectForKey:@"artist"];
+                id album = [d objectForKey:@"album"];
+                id duration = [d objectForKey:@"approximate duration in seconds"];
+
+                it.title = ([title isKindOfClass:[NSString class]] && [title length])
+                    ? title : [[path lastPathComponent] stringByDeletingPathExtension];
+                if ([artist isKindOfClass:[NSString class]]) it.artist = artist;
+                if ([album isKindOfClass:[NSString class]]) it.album = album;
+                if (duration) it.duration = [duration doubleValue];
+                it.fileURL = url;
+                it.persistentID = (unsigned long long)[path hash];
+                [out addObject:it];
+
+                CFRelease(info);
+            } else {
+                infoFail++;
+            }
+            AudioFileClose(af);
+        }
+
+        [out sortUsingSelector:@selector(compareByTitle:)];
+        IPCLibLog([NSString stringWithFormat:@"scan done seen=%d openFail=%d infoFail=%d added=%d",
+                   (int)seen, (int)openFail, (int)infoFail, (int)[out count]]);
+        cached = [out copy];
+        return cached;
+    }
+}
+
 + (NSArray *)songs {
-    if (![self isSupported]) return [NSArray array];
-    return [self wrapArray:[[MPMediaQuery songsQuery] items]];
+    NSArray *native = nil;
+    if ([self isSupported] && [MPMediaQuery respondsToSelector:@selector(songsQuery)]) {
+        @try {
+            native = [[MPMediaQuery songsQuery] items];
+        } @catch (NSException *e) {
+            native = nil;
+        }
+    }
+    if ([native count]) {
+        IPCLibLog([NSString stringWithFormat:@"songs: MPMediaQuery count=%d", (int)[native count]]);
+        NSArray *wrapped = [self wrapArray:native];
+        IPCLibLog([NSString stringWithFormat:@"songs: wrapped=%d", (int)[wrapped count]]);
+        return wrapped;
+    }
+
+    // iPhone OS 3.1.3 ships an empty iTunesDB after some restores. The files
+    // are still present under iTunes_Control/Music, so build the list from
+    // their AudioFile tags instead of showing an empty library.
+    IPCLibLog([NSString stringWithFormat:@"songs: MPMediaQuery empty, using files (supported=%d)",
+               (int)[self isSupported]]);
+    NSArray *fallback = [self songsFromFiles];
+    IPCLibLog([NSString stringWithFormat:@"songs: file fallback count=%d", (int)[fallback count]]);
+    return fallback;
 }
 
 + (NSArray *)group:(NSArray *)songs by:(NSString *)key {
@@ -183,22 +313,36 @@
 + (NSArray *)albums { return [self group:[self songs] by:@"album"]; }
 
 + (NSArray *)playlists {
-    if (![self isSupported]) return [NSArray array];
     NSMutableArray *out = [NSMutableArray array];
-    NSArray *cols = [[MPMediaQuery playlistsQuery] collections];
-    NSUInteger i;
-    for (i = 0; i < [cols count]; i++) {
-        id col = [cols objectAtIndex:i];
-        NSString *name = nil;
+    if ([self isSupported] && [MPMediaQuery respondsToSelector:@selector(playlistsQuery)]) {
+        NSArray *cols = nil;
         @try {
-            if ([col respondsToSelector:@selector(valueForProperty:)])
-                name = [col valueForProperty:MPMediaPlaylistPropertyName];
-        } @catch (NSException *e) { name = nil; }
-        if (![name length]) name = @"Playlist";
-        NSArray *items = [self wrapArray:[col items]];
-        // Keep empty playlists so the UI can show No Songs.
-        [out addObject:[NSDictionary dictionaryWithObjectsAndKeys:
-                        name, @"title", items, @"items", nil]];
+            cols = [[MPMediaQuery playlistsQuery] collections];
+        } @catch (NSException *e) {
+            cols = nil;
+        }
+        NSUInteger i;
+        for (i = 0; i < [cols count]; i++) {
+            id col = [cols objectAtIndex:i];
+            NSString *name = nil;
+            @try {
+                if ([col respondsToSelector:@selector(valueForProperty:)])
+                    name = [col valueForProperty:MPMediaPlaylistPropertyName];
+            } @catch (NSException *e) { name = nil; }
+            if (![name length]) name = @"Playlist";
+            NSArray *items = [self wrapArray:[col items]];
+            // Keep empty playlists so the UI can show No Songs.
+            [out addObject:[NSDictionary dictionaryWithObjectsAndKeys:
+                            name, @"title", items, @"items", nil]];
+        }
+    }
+
+    // 3.1.3 file-based fallback: expose the whole library as one playlist.
+    if ([out count] == 0) {
+        NSArray *all = [self songs];
+        if ([all count])
+            [out addObject:[NSDictionary dictionaryWithObjectsAndKeys:
+                            @"All Songs", @"title", all, @"items", nil]];
     }
     return out;
 }

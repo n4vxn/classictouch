@@ -8,8 +8,15 @@
 // from other processes (for example GSEventLockDevice / GSEventSetBacklight*).
 @implementation IPCShellApplication
 
-+ (BOOL)registerForSystemEvents { return YES; }
-+ (BOOL)rendersLocally { return YES; }
+static BOOL IPCIsShellMode(void) {
+    return [[[NSProcessInfo processInfo] arguments] containsObject:@"--shell"];
+}
+
+// Every UIApplication registers PurpleSystemEventPort when this returns YES.
+// That is correct only for the system app replacing SpringBoard; a normal
+// standalone app must leave the port to SpringBoard or UIKit aborts on launch.
++ (BOOL)registerForSystemEvents { return IPCIsShellMode(); }
++ (BOOL)rendersLocally { return IPCIsShellMode(); }
 
 - (void)menuButtonUp:(id)event {
     (void)event;
