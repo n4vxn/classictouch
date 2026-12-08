@@ -76,7 +76,7 @@ show_status() {
 	else
 		echo "shell hold: absent"
 	fi
-	if [ -d /Library/ClassicTouchBackup/Applications ]; then
+	if [ -e /Library/ClassicTouchBackup/Applications/AppStore.app ]; then
 		echo "stock app backup: present"
 	else
 		echo "stock app backup: absent"

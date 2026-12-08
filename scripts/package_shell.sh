@@ -146,7 +146,7 @@ launchctl unload "$SUPERVISOR" 2>/dev/null || true
 launchctl load "$SUPERVISOR" 2>/dev/null || true
 echo "ClassicTouch Shell installed. Stock SpringBoard remains at $BACKUP."
 echo ""
-echo "shell is installed but NOT active yet (safe default)."
+echo "ClassicTouch Shell is installed but NOT active yet (safe default)."
 echo "Activate over SSH:  /usr/libexec/classictouch-shell-enable"
 echo "Return to stock:    /usr/libexec/classictouch-shell-disable"
 echo "Details:            /Library/ClassicTouch/README.txt"
