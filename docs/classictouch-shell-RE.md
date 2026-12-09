@@ -112,6 +112,31 @@ transition.
 distinguishes increase/decrease with a 5 ms `cancelPreviousPerformRequests`
 pair. The 1G has no volume buttons, so this path is inert there.
 
+## Display blank / panel power
+
+`-[SpringBoard _setScreenBlanked:]` (`sub_3FB88`) branches on the simulator flag:
+
+- Device: `[gMainDisplay setBlanked:blank]` (the selector is
+  `CAWindowServerDisplay setBlanked:`; the global is filled in at startup from
+  the window server's display list).
+- Simulator: `showSimulatedScreenBlank` / `hideSimulatedScreenBlank`.
+
+`-[CAWindowServerDisplay setBlanked:]` (QuartzCore `0x97610`) calls
+`CA::WindowServer::Server::set_blanked(bool)` (`0x87320`), which swaps a black
+render context. `CA::WindowServer::IOMFBDisplay::set_enabled(bool)` (`0x822a0`)
+opens the main framebuffer and calls `IOMobileFramebufferRequestPowerChange`:
+
+| Argument | Meaning |
+|---|---|
+| `0` | display off |
+| `1` | display on |
+
+Backlight alone is insufficient on the 1G: the HID properties reach the PMU
+(`ApplePCF50635PMUBacklight`, `IODisplayParameters.brightness.value` 0-127) and
+read back correctly, but the panel still emits light until the window server
+blank/power path runs. `setBlanked:` is the stock blank operation; the shell
+uses it for both power-button standby and idle blanking.
+
 ## Buttons
 
 UIKit's `-[UIApplication handleEvent:withNewEvent:]` dispatches GSEvents to

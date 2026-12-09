@@ -9,6 +9,7 @@
 #import "IPCHIDSystem.h"
 #import "IPCCommon.h"
 #import <dlfcn.h>
+#include <mach/mach.h>
 #import <objc/message.h>
 #include <unistd.h>
 #include <math.h>
@@ -271,9 +272,35 @@ static void IPCHIDMainSourcePerform(void *info) {
 
 #pragma mark - Power/display host
 
+// QuartzCore's CA::WindowServer::IOMFBDisplay::set_enabled: opens the main
+// framebuffer and calls IOMobileFramebufferRequestPowerChange(fb, 1) when
+// enabling, (fb, 0) when disabling. The PMU backlight can be 0 while the LCD
+// bias still lights the panel, so this is the real "display off" control.
+typedef kern_return_t (*IPCMFBGetMainFn)(CFTypeRef *display);
+typedef kern_return_t (*IPCMFBPowerFn)(CFTypeRef display, uint32_t state);
+
+static IPCMFBGetMainFn gMFBGetMain = NULL;
+static IPCMFBPowerFn gMFBPower = NULL;
+static BOOL gMFBResolved = NO;
+
+static void IPCResolveMFB(void) {
+    if (gMFBResolved) return;
+    gMFBResolved = YES;
+    void *h = dlopen("/System/Library/PrivateFrameworks/IOMobileFramebuffer.framework/IOMobileFramebuffer",
+                     RTLD_LAZY);
+    gMFBGetMain = (IPCMFBGetMainFn)dlsym(RTLD_DEFAULT, "IOMobileFramebufferGetMainDisplay");
+    gMFBPower = (IPCMFBPowerFn)dlsym(RTLD_DEFAULT, "IOMobileFramebufferRequestPowerChange");
+    if (!gMFBGetMain && h)
+        gMFBGetMain = (IPCMFBGetMainFn)dlsym(h, "IOMobileFramebufferGetMainDisplay");
+    if (!gMFBPower && h)
+        gMFBPower = (IPCMFBPowerFn)dlsym(h, "IOMobileFramebufferRequestPowerChange");
+}
+
 @interface IPCShellPower3 : NSObject <IPCPowerDisplayDriver> {
     BOOL _screenOn;
     float _savedLevel;
+    CFTypeRef _display;
+    id _caDisplay;
 }
 @end
 
@@ -292,11 +319,92 @@ static void IPCHIDMainSourcePerform(void *info) {
     UIDevice *d = [UIDevice currentDevice];
     if ([d respondsToSelector:@selector(setBatteryMonitoringEnabled:)])
         [d setBatteryMonitoringEnabled:YES];
+    // A previous session may have left the panel blanked; unblank on launch.
+    if (![self setWindowServerBlanked:NO])
+        [self requestDisplayPower:1];
     [self setBacklightLevel:1.0f];
     return YES;
 }
 
-- (void)stop { }
+- (void)stop {
+    if (_display) {
+        CFRelease(_display);
+        _display = NULL;
+    }
+    [_caDisplay release];
+    _caDisplay = nil;
+}
+
+- (void)dealloc {
+    [self stop];
+    [super dealloc];
+}
+
+- (BOOL)requestDisplayPower:(uint32_t)state {
+    IPCResolveMFB();
+    if (!gMFBGetMain || !gMFBPower) return NO;
+    if (!_display) {
+        CFTypeRef fb = NULL;
+        kern_return_t rc = gMFBGetMain(&fb);
+        if (rc != KERN_SUCCESS || !fb) {
+            if (IPCDebugEnabled())
+                IPCLog([NSString stringWithFormat:@"power: mfb get rc=%d", (int)rc]);
+            return NO;
+        }
+        _display = fb;
+    }
+    kern_return_t rc = gMFBPower(_display, state);
+    if (IPCDebugEnabled())
+        IPCLog([NSString stringWithFormat:@"power: display %u rc=%d",
+                (unsigned)state, (int)rc]);
+    return rc == KERN_SUCCESS;
+}
+
+// Stock SpringBoard blanks through the window server display object:
+//   [gMainDisplay setBlanked:YES/NO]
+// (sub_3FB88 in SpringBoard 3.1.3). CAWindowServerDisplay::setBlanked: is a
+// virtual call into the server, which swaps a black frame and drives the
+// IOMobileFramebuffer power state.
+- (id)windowServerDisplay {
+    if (_caDisplay) return _caDisplay;
+    Class ws = NSClassFromString(@"CAWindowServer");
+    if (!ws) return nil;
+    id server = nil;
+    if ([ws respondsToSelector:@selector(serverIfRunning)])
+        server = ((id (*)(id, SEL))objc_msgSend)(ws, @selector(serverIfRunning));
+    if (!server && [ws respondsToSelector:@selector(server)])
+        server = ((id (*)(id, SEL))objc_msgSend)(ws, @selector(server));
+    if (!server) return nil;
+    if (![server respondsToSelector:@selector(displays)]) return nil;
+    NSArray *displays = ((id (*)(id, SEL))objc_msgSend)(server, @selector(displays));
+    id fallback = nil;
+    NSUInteger i;
+    for (i = 0; i < [displays count]; i++) {
+        id d = [displays objectAtIndex:i];
+        NSString *name = nil, *device = nil;
+        if ([d respondsToSelector:@selector(name)])
+            name = ((id (*)(id, SEL))objc_msgSend)(d, @selector(name));
+        if ([d respondsToSelector:@selector(deviceName)])
+            device = ((id (*)(id, SEL))objc_msgSend)(d, @selector(deviceName));
+        if (!fallback) fallback = d;
+        if ([name isEqualToString:@"LCD"] ||
+            [device rangeOfString:@"LCD"].location != NSNotFound) {
+            fallback = d;
+            break;
+        }
+    }
+    if (fallback) _caDisplay = [fallback retain];
+    return _caDisplay;
+}
+
+- (BOOL)setWindowServerBlanked:(BOOL)blanked {
+    id d = [self windowServerDisplay];
+    if (!d || ![d respondsToSelector:@selector(setBlanked:)]) return NO;
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(d, @selector(setBlanked:), blanked);
+    if (IPCDebugEnabled())
+        IPCLog([NSString stringWithFormat:@"power: ws blanked=%d", (int)blanked]);
+    return YES;
+}
 
 // Stock turns the panel off by fading DisplayBrightnessFactor to 0; the level
 // (DisplayBrightness) is kept so wake restores the user's slider position.
@@ -320,10 +428,17 @@ static void IPCHIDMainSourcePerform(void *info) {
     if (!_screenOn) return;
     _screenOn = NO;
     [self applyFactor:0.0f fade:0.20f];
+    // Backlight 0 alone still leaves the 1G panel visibly lit. Stock blanks
+    // through [CAWindowServerDisplay setBlanked:]; keep the raw framebuffer
+    // power call as a fallback if the window server display is unavailable.
+    if (![self setWindowServerBlanked:YES])
+        [self requestDisplayPower:0];
 }
 
 - (void)screenOn {
     _screenOn = YES;
+    if (![self setWindowServerBlanked:NO])
+        [self requestDisplayPower:1];
     [[IPCHIDSystem shared] setDisplayBrightness:_savedLevel];
     [self applyFactor:1.0f fade:0.20f];
 }
