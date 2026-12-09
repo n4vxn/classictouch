@@ -1,0 +1,97 @@
+# Release checklist
+
+ClassicTouch builds two packages from one source tree:
+
+- `com.n4vxn.classictouch` — app + SpringBoard overlay
+- `com.n4vxn.classictouch.shell` — SpringBoard replacement shell
+
+They share the UI, media library, input and settings code, and the shell package
+copies the app built by `build_v1.sh`. A release is only valid when **both**
+packages are built from the same commit and both are tested.
+
+## 1. Freeze the source
+
+- [ ] `git status` is clean, or the release commit is recorded.
+- [ ] Both package versions are the same in `scripts/package_v1.sh` and
+      `scripts/package_shell.sh`.
+- [ ] Docs and the [device support matrix](DEVICE-SUPPORT.md) reflect the
+      release.
+
+## 2. Build both packages together
+
+Always build both, even if only one package changed:
+
+```sh
+make release-check
+```
+
+This runs the build, verifies the app/dylib layout, extracts both debs, checks
+that the app binary in the shell package is the same compiled code as the app
+package, and prints SHA-256 hashes.
+
+If it reports a `__TEXT` mismatch, the shell package was built from an older
+`build/ClassicTouch.app`. Rebuild both; do not ship it.
+
+## 3. Clean test: ClassicTouch (App + Overlay)
+
+Use the SSH flow from [INSTALL-APP.md](INSTALL-APP.md), not a shortcut.
+
+- [ ] Remove shell and app packages; confirm stock SpringBoard and stock apps.
+- [ ] Install `com.n4vxn.classictouch_1.0_iphoneos-arm.deb`.
+- [ ] Respring. Confirm the overlay appears and the log shows the library
+      loaded (songs/artists/albums).
+- [ ] Scroll Cover Flow and confirm it is smooth (no stutter when moving).
+- [ ] Open albums, Now Playing, cover art; check playback.
+- [ ] Check wheel/touch, SELECT, MENU, Home.
+- [ ] Settings → Exit to SpringBoard returns to stock SpringBoard.
+- [ ] Uninstall the app package and confirm stock SpringBoard remains.
+
+## 4. Clean test: ClassicTouch Shell
+
+Use the SSH flow from [INSTALL-SHELL.md](INSTALL-SHELL.md).
+
+- [ ] Remove the app package; confirm stock SpringBoard and stock apps.
+- [ ] Install `com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb`.
+- [ ] Confirm it installs **disabled** (`shell hold` present, stock UI still
+      running, lean app set).
+- [ ] Run `/usr/libexec/classictouch-shell-enable`; wait for
+      `shell-healthy`/`shell-heartbeat`.
+- [ ] Confirm the log shows the library loaded.
+- [ ] Scroll Cover Flow and confirm it is smooth.
+- [ ] Power short-press: panel goes completely dark; power again wakes it.
+- [ ] Brightness slider changes the actual backlight and persists.
+- [ ] Standby dims/blanks and input wakes it.
+- [ ] Playback, Now Playing, Cover Flow album open.
+- [ ] Settings → Exit to Stock iOS restores SpringBoard and stock apps.
+- [ ] ClassicTouch Return / Settings → Return to Shell comes back.
+- [ ] `classictouch-shell-switch stock` then `shell` round-trips cleanly.
+- [ ] Uninstall the shell; confirm stock job, stock apps and stock SpringBoard
+      are restored. Reinstall/enable for the final device state if needed.
+
+On a 1G, also confirm blanking in a dark room: brightness at 0 is not enough;
+the window-server blank must actually make the panel dark.
+
+## 5. Artifact hashes
+
+Record the SHA-256 of both debs from `make release-check` (or `shasum -a 256
+build/*.deb`) in the release notes.
+
+## 6. Release only if both passed
+
+| App/overlay | Shell | Result |
+|---|---|---|
+| pass | pass | Release both. |
+| fail | pass | Do not release; fix the app first. |
+| pass | fail | Do not release; fix the shell first. |
+| not tested | pass | Not a release. |
+
+Partial releases are not allowed. If a package is deliberately not shipped for a
+release, say so explicitly and remove it from the artifacts; do not leave a
+stale package next to a new one.
+
+## 7. Versioning
+
+- Bump both package versions together.
+- Tag the commit that `make release-check` was run from.
+- Attach both `.deb` files (and hashes) to the release.
+- Update the README/device support matrix if the supported targets changed.

@@ -91,6 +91,7 @@ make app                # compile fat armv6 + armv7 app and overlay dylib
 make assets             # render theme PNGs from assets/svg (rsvg-convert or sips)
 make deb                # build ClassicTouch .deb
 make deb-shell          # build ClassicTouch Shell .deb
+make release-check      # build both, verify both carry the same code, print hashes
 ./scripts/verify_v1.sh  # check archs, frameworks, signatures, and bundle layout
 ```
 
@@ -116,6 +117,12 @@ and related marks are trademarks of Apple Inc. This project does not include
 Apple firmware, code or artwork. Jailbreaking and modifying a device is done at
 your own risk; the software is provided "as is", without warranty.
 
+## Contributing
+
+Both packages share the same UI/media/input code, and the shell package copies
+the app built by the app package. Changes must be built and tested in **both**
+modes before release; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Documentation
 
 - [Architecture & module map](docs/ARCHITECTURE.md)
@@ -124,3 +131,4 @@ your own risk; the software is provided "as is", without warranty.
 - [ClassicTouch Shell installation](docs/INSTALL-SHELL.md)
 - [Device support matrix](docs/DEVICE-SUPPORT.md)
 - [Porting and testing support for other devices](docs/PORTING.md)
+- [Release checklist](docs/RELEASE.md)

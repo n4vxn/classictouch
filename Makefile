@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: all app assets deb deb-shell clean
+.PHONY: all app assets deb deb-shell release-check clean
 
 all: app
 
@@ -15,6 +15,9 @@ deb: app
 
 deb-shell: app
 	./scripts/package_shell.sh
+
+release-check:
+	./scripts/release_check.sh
 
 clean:
 	rm -rf build
