@@ -84,17 +84,30 @@
 
 - (void)lockButtonDown {
     if (!_standby) return;
-    // Wake on press-down while blanked. If the up event is lost (or the
-    // display path is still settling), the user is not stuck on a black panel.
+    IPCLog([NSString stringWithFormat:@"power: button down screenOn=%d",
+            (int)[_standby isScreenOn]]);
+    // Wake on press-down while blanked. Defer it out of the HID callback: the
+    // window-server unblank can wait on the display/render path and deadlock if
+    // it runs inside the power-event callback itself.
     if (![_standby isScreenOn]) {
         _lockWokeOnDown = YES;
-        [_standby wake];
+        [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                                 selector:@selector(wakeFromPowerDown)
+                                                   object:nil];
+        [self performSelector:@selector(wakeFromPowerDown)
+                   withObject:nil afterDelay:0.02];
     }
+}
+
+- (void)wakeFromPowerDown {
+    if (_standby && ![_standby isScreenOn]) [_standby wake];
 }
 
 - (void)lockButton {
     if (!_standby) return;
     NSTimeInterval now = CFAbsoluteTimeGetCurrent();
+    IPCLog([NSString stringWithFormat:@"power: button up screenOn=%d",
+            (int)[_standby isScreenOn]]);
     // The down event already woke the screen; swallow its matching up event.
     if (_lockWokeOnDown) {
         _lockWokeOnDown = NO;

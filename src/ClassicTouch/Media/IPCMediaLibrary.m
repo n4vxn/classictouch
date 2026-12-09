@@ -396,7 +396,11 @@ static id IPCValue(id obj, NSString *key) {
 
 + (NSArray *)playlists {
     NSMutableArray *out = [NSMutableArray array];
-    if ([self isSupported] && [MPMediaQuery respondsToSelector:@selector(playlistsQuery)]) {
+    // Never touch MPMediaQuery on iPhone OS 3.x: SpringBoard (and therefore the
+    // MediaLibrary server) is not running in shell mode, and the query blocks
+    // waiting for a daemon that will never answer. Use the file library only.
+    if ([self assetURLSupported] &&
+        [self isSupported] && [MPMediaQuery respondsToSelector:@selector(playlistsQuery)]) {
         NSArray *cols = nil;
         @try {
             cols = [[MPMediaQuery playlistsQuery] collections];

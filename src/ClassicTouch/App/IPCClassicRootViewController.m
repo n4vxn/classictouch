@@ -95,6 +95,14 @@
                                              selector:@selector(saveUiContext:)
                                                  name:UIApplicationWillTerminateNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(batteryChanged:)
+                                                 name:UIDeviceBatteryStateDidChangeNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(batteryChanged:)
+                                                 name:UIDeviceBatteryLevelDidChangeNotification
+                                               object:nil];
 
     // The controller's view is attached to a window directly (not through a
     // navigation controller), so do not rely on appearance callbacks having
@@ -514,13 +522,21 @@
     [self refreshCurrentLibraryScreen];
 }
 
+- (void)batteryChanged:(NSNotification *)note {
+    UIDevice *d = [UIDevice currentDevice];
+    IPCLog([NSString stringWithFormat:@"battery: notification %@ state=%d level=%.2f",
+            [note name], (int)[d batteryState], [d batteryLevel]]);
+}
+
 - (void)tick:(NSTimer *)t {
+    IPCLog(@"tick begin");
     _batteryTick++;
     if (_batteryTick % 10 == 0) {
         [_viewport refreshBattery];
         [_audio savePlaybackState];
     }
     [self refreshFromAudio];
+    IPCLog(@"tick end");
 }
 
 - (void)refreshFromAudio {

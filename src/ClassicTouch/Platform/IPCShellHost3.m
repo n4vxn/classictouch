@@ -18,6 +18,17 @@
 
 extern int reboot2(int howto);
 
+// SpringBoard holds a NoIdleSleepAssertion ("prevent sleep timer fired, taking
+// power assertion" in 3.1.3). The shell needs the same while it owns the UI,
+// otherwise iOS can suspend it underneath the display blank and the wake
+// handler never runs. IOKit's assertion types are strings on this OS.
+typedef uint32_t IOPMAssertionID;
+typedef uint32_t IOPMAssertionLevel;
+extern int IOPMAssertionCreateWithName(CFStringRef type, IOPMAssertionLevel level,
+                                       CFStringRef name, IOPMAssertionID *assertionID);
+extern int IOPMAssertionRelease(IOPMAssertionID assertionID);
+static IOPMAssertionID gShellPowerAssertion = 0;
+
 static pthread_mutex_t gHIDBridgeLock = PTHREAD_MUTEX_INITIALIZER;
 static float gHIDBridgeX, gHIDBridgeY;
 static int gHIDBridgePhase;
@@ -325,14 +336,27 @@ static void IPCResolveMFB(void) {
     UIApplication *app = [UIApplication sharedApplication];
     if ([app respondsToSelector:@selector(setIdleTimerDisabled:)])
         [app setIdleTimerDisabled:YES];
+    if (!gShellPowerAssertion) {
+        int arc = IOPMAssertionCreateWithName(CFSTR("NoIdleSleepAssertion"), 255,
+                                              CFSTR("ClassicTouch Shell"),
+                                              &gShellPowerAssertion);
+        if (IPCDebugEnabled())
+            IPCLog([NSString stringWithFormat:@"power: assertion rc=%d id=%u",
+                    arc, (unsigned)gShellPowerAssertion]);
+    }
     // A previous session may have left the panel blanked; unblank on launch.
-    if (![self setWindowServerBlanked:NO])
-        [self requestDisplayPower:1];
+    // Do not use the raw IOMobileFramebuffer power call here: it can block
+    // uninterruptibly if the display driver is mid-sleep.
+    [self setWindowServerBlanked:NO];
     [self setBacklightLevel:1.0f];
     return YES;
 }
 
 - (void)stop {
+    if (gShellPowerAssertion) {
+        IOPMAssertionRelease(gShellPowerAssertion);
+        gShellPowerAssertion = 0;
+    }
     if (_display) {
         CFRelease(_display);
         _display = NULL;
@@ -433,21 +457,24 @@ static void IPCResolveMFB(void) {
 - (void)screenOff {
     if (!_screenOn) return;
     _screenOn = NO;
+    IPCLog(@"power: screenOff begin");
     [self applyFactor:0.0f fade:0.20f];
     // Backlight 0 alone still leaves the 1G panel visibly lit. Stock blanks
-    // through [CAWindowServerDisplay setBlanked:]; keep the raw framebuffer
-    // power call as a fallback if the window server display is unavailable.
-    if (![self setWindowServerBlanked:YES])
-        [self requestDisplayPower:0];
+    // through [CAWindowServerDisplay setBlanked:]. Do not fall back to the raw
+    // IOMobileFramebuffer power call: it can block uninterruptibly.
+    [self setWindowServerBlanked:YES];
+    IPCLog(@"power: screenOff done");
 }
 
 - (void)screenOn {
     _screenOn = YES;
-    // Unblank the window server *and* explicitly power the framebuffer on.
-    // Relying on only one of them left the panel blank-but-lit after wake on
-    // some sessions.
+    // Use only the window-server blank path. The raw framebuffer power call
+    // can block uninterruptibly while the display driver is asleep, which
+    // leaves the shell unkillable; the NoIdleSleepAssertion keeps the system
+    // awake so this unblank can complete.
+    IPCLog(@"power: wake unblank begin");
     [self setWindowServerBlanked:NO];
-    [self requestDisplayPower:1];
+    IPCLog(@"power: wake unblank done");
     [[IPCHIDSystem shared] setDisplayBrightness:_savedLevel];
     [self applyFactor:1.0f fade:0.20f];
 }

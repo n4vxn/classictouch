@@ -30,6 +30,11 @@ static BOOL IPCIsShellMode(void) {
     [[IPCShellRuntime shared] menuButtonHeld];
 }
 
+- (void)lockButtonDown:(id)event {
+    (void)event;
+    [[IPCShellRuntime shared] lockButtonDown];
+}
+
 - (void)lockButtonUp:(id)event {
     (void)event;
     [[IPCShellRuntime shared] lockButton];
@@ -41,7 +46,10 @@ static BOOL IPCIsShellMode(void) {
 
 - (void)lockDevice:(id)event {
     (void)event;
-    [[IPCShellRuntime shared] lockButton];
+    if ([[IPCShellRuntime shared] isScreenOn])
+        [[IPCShellRuntime shared] lockButton];
+    else
+        [[IPCShellRuntime shared] lockButtonDown];
 }
 
 - (void)volumeChanged:(id)event {

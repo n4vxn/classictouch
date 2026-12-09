@@ -483,6 +483,7 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
 }
 
 - (void)refreshBattery {
+    IPCLog(@"battery: refresh begin");
     UIDevice *d = [UIDevice currentDevice];
     if ([d respondsToSelector:@selector(batteryLevel)]) {
         float l = d.batteryLevel;
@@ -494,6 +495,8 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
     }
     [_batteryView setBatteryLevel:_batteryLevel charging:_charging];
     [self setNeedsDisplay];
+    IPCLog([NSString stringWithFormat:@"battery: refresh end state=%d level=%.2f",
+            (int)[d batteryState], [d batteryLevel]]);
 }
 
 #pragma mark - Drawing helpers

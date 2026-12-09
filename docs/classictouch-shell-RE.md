@@ -137,6 +137,31 @@ read back correctly, but the panel still emits light until the window server
 blank/power path runs. `setBlanked:` is the stock blank operation; the shell
 uses it for both power-button standby and idle blanking.
 
+Do **not** call `IOMobileFramebufferRequestPowerChange` from the shell wake
+path. On a screen that has gone through the system display-sleep state it can
+block uninterruptibly inside the display driver; the shell then stops
+heartbeating, cannot be killed normally, and only a reboot recovers it. The
+window-server `setBlanked:` path is sufficient for both blank and wake once the
+shell holds the same power assertion stock SpringBoard uses.
+
+SpringBoard holds a `NoIdleSleepAssertion` (strings `NoIdleSleepAssertion`,
+`prevent sleep timer fired, taking power assertion`, `_holdPowerAssertion:`).
+The shell creates one with `IOPMAssertionCreateWithName` and keeps it for its
+lifetime. Without it, iOS can suspend the shell underneath the blanked display;
+the main-thread heartbeat stops and the supervisor fails safe.
+
+## Media library on the 3.x shell
+
+There is no MediaLibrary server when SpringBoard is replaced. Never call
+`MPMediaQuery`/`MPMediaLibrary` on the shell: the query blocks for its timeout
+looking for a daemon that is not running (device log:
+`MPMediaLibrary: Unable to launch iPod library server: SpringBoard is not
+running`, followed by `Message collectionsForQuery: timed out`). In particular
+the playlist query must be gated on `assetURLSupported` (iOS 4+) and skipped on
+3.x. Repeated MediaPlayer timeouts around USB/charger changes ended in a
+watchdog reset (`Paniclog ... WDT timeout` with `ClassicTouch` as the hung
+task). The shell uses the file/ID3 library only.
+
 ## Buttons
 
 UIKit's `-[UIApplication handleEvent:withNewEvent:]` dispatches GSEvents to

@@ -129,9 +129,11 @@ static const NSTimeInterval kIPCIdleRefreshInterval = 1.0;
 
     if (!_screenOn) return;
     _screenOn = NO;
-    IPCLog(@"standby: blank");
+    IPCLog(@"standby: blank begin");
     [self showCover];
+    IPCLog(@"standby: cover shown");
     [_power screenOff];
+    IPCLog(@"standby: power off done");
 }
 
 - (void)wake {
@@ -143,11 +145,12 @@ static const NSTimeInterval kIPCIdleRefreshInterval = 1.0;
     _offTimer = nil;
     _dimmed = NO;
 
-    IPCLog(@"standby: wake");
+    IPCLog(@"standby: wake begin");
     [self hideCover];
     _screenOn = YES;
     [_power screenOn];
     [_power undim];
+    IPCLog(@"standby: wake display done");
 
     UIWindow *window = [[UIApplication sharedApplication] keyWindow];
     [window setNeedsDisplay];
