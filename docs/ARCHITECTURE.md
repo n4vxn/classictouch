@@ -191,8 +191,8 @@ Control files live in `/var/mobile/Library/ClassicTouch` (owned by mobile):
 | `shell-heartbeat` | app every 5 s | main-thread liveness |
 | `shell-exits` | supervisor | unexpected PID changes |
 | `.restart-requested` | enable/disable/install/Restart Shell | restart is intentional |
-| `request-stock` | Exit to Stock iOS | supervisor restores the real stock job |
-| `request-resume` | Return to Shell | supervisor runs classictouch-shell-enable |
+| `request-stock` | Exit to Stock iOS | supervisor restores stock apps + the real stock job |
+| `request-resume` | Return to Shell | supervisor re-strips apps + runs classictouch-shell-enable |
 | `request-reboot` / `request-poweroff` | Settings / power menu | supervisor runs reboot/halt |
 | `debug` | user | enable `/tmp/classictouch.log` |
 

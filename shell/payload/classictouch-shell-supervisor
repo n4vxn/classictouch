@@ -232,6 +232,10 @@ handle_requests() {
 		echo 1 > "$DISABLE" 2>/dev/null || true
 		sync
 		log "stock SpringBoard requested by the UI"
+		if [ -x /Library/ClassicTouch/restore-apps-static.sh ]; then
+			log "restoring stock apps"
+			/bin/sh /Library/ClassicTouch/restore-apps-static.sh >> "$LOG" 2>&1 || log "ERROR: app restore failed"
+		fi
 		restore_stock_job
 		return 0
 	fi
@@ -257,7 +261,11 @@ handle_requests() {
 	fi
 	if [ -e "$RESUME" ]; then
 		rm -f "$RESUME" 2>/dev/null || true
-		log "return to ClassicTouch Shell requested; running classictouch-shell-enable"
+		log "return to ClassicTouch Shell requested"
+		if [ -x /Library/ClassicTouch/strip-apps-static.sh ]; then
+			log "re-stripping stock apps"
+			/bin/sh /Library/ClassicTouch/strip-apps-static.sh >> "$LOG" 2>&1 || log "ERROR: app strip failed"
+		fi
 		/usr/libexec/classictouch-shell-enable >> "$LOG" 2>&1 || log "ERROR: classictouch-shell-enable failed"
 		return 0
 	fi

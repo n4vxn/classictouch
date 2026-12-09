@@ -19,9 +19,10 @@ the supervisor automatically switches back to stock SpringBoard.
 Switching without SSH
 ---------------------
 Inside ClassicTouch: Settings -> Exit to Stock iOS. The supervisor restores
-the real stock SpringBoard launchd job (so Preferences/Cydia have their full
-services). To come back, open the ClassicTouch app from the stock home screen
-and choose Settings -> Return to Shell. The supervisor switches back.
+the real stock SpringBoard launchd job and moves the stripped stock apps back
+(so SpringBoard, Preferences/Cydia and the rest are fully available). To come
+back, open the ClassicTouch app from the stock home screen and choose
+Settings -> Return to Shell; the supervisor re-strips the lean app set.
 
 Over SSH you can switch the whole mode, including the stock app set:
 

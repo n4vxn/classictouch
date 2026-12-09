@@ -289,7 +289,7 @@ static NSString *IPCSongCountString(NSInteger count) {
         r = [IPCMenuRow row:@"Restart Shell" action:IPCMenuActionRestartShell chevron:YES];
         [s add:r];
         if (stockAvailable) {
-            r = [IPCMenuRow row:@"Exit to Stock iOS" action:IPCMenuActionExitToStock chevron:YES];
+            r = [IPCMenuRow row:@"Exit to Stock iOS" subtitle:@"Restore apps" action:IPCMenuActionExitToStock chevron:YES];
             [s add:r];
         }
         r = [IPCMenuRow row:@"Restart Device" action:IPCMenuActionRebootDevice chevron:YES];
@@ -300,7 +300,7 @@ static NSString *IPCSongCountString(NSInteger count) {
         r = [IPCMenuRow row:@"Exit to SpringBoard" action:IPCMenuActionExit chevron:YES];
         [s add:r];
         if (shellInstalled) {
-            r = [IPCMenuRow row:@"Return to Shell" action:IPCMenuActionReturnToShell chevron:YES];
+            r = [IPCMenuRow row:@"Return to Shell" subtitle:@"Re-strip apps" action:IPCMenuActionReturnToShell chevron:YES];
             [s add:r];
         }
     }
