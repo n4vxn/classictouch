@@ -150,6 +150,11 @@ fail_safe() {
 	echo 1 > "$DISABLE" 2>/dev/null || true
 	sync
 	log "FAIL-SAFE: shell disabled"
+	if [ -x /Library/ClassicTouch/restore-apps-static.sh ]; then
+		log "FAIL-SAFE: restoring stock apps"
+		/bin/sh /Library/ClassicTouch/restore-apps-static.sh >> "$LOG" 2>&1 ||
+			log "ERROR: app restore failed"
+	fi
 	restore_stock_job
 }
 

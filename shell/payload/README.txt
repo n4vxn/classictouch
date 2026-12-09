@@ -16,8 +16,8 @@ Over SSH (OpenSSH must be installed):
     /usr/libexec/classictouch-shell-enable
 
 The device relaunches into ClassicTouch. If the shell fails to become healthy,
-the supervisor automatically switches back to stock SpringBoard (the lean app
-set stays until you run "classictouch-shell-switch stock" or re-enable).
+the supervisor automatically restores the stock SpringBoard and the stock app
+set.
 
 Switching without SSH
 ---------------------

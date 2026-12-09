@@ -197,9 +197,10 @@ If the device still lands on a black or unusable screen:
 4. Read `/var/mobile/Library/ClassicTouch/supervisor.log` and
    `/tmp/classictouch.log` (enable app logging first).
 
-A fail-safe restores stock SpringBoard but leaves the lean app set in place.
-Run `classictouch-shell-switch stock` afterwards if you want the stock apps
-back.
+A fail-safe restores stock SpringBoard **and** the stock app set, so the device
+lands on a normal stock iOS home screen rather than an app-less SpringBoard. If
+the app restore itself fails, run `classictouch-shell-switch stock` to move the
+apps back from `/Library/ClassicTouchBackup`.
 
 ## Update
 
@@ -234,7 +235,7 @@ back manually first.
 | Shell is stuck on a black screen | SSH in and run `classictouch-shell-disable`; the supervisor will also fall back on its own. |
 | `classictouch-shell-enable` refuses | The device/firmware is outside the tested target. Use `--force` only for testing; the iOS 4–6 backend is not finished. |
 | Return app does not switch | Confirm the supervisor is installed and running (`launchctl list` should show `com.n4vxn.classictouch-shell-supervisor`), and check `supervisor.log`. |
-| Stock apps missing after a fail-safe | Run `classictouch-shell-switch stock` to move them back from `/Library/ClassicTouchBackup`. |
+| Stock apps missing after a fail-safe | The supervisor restores them automatically; if that failed, run `classictouch-shell-switch stock` to move them back from `/Library/ClassicTouchBackup`. |
 | Need verbose UI logs | `touch /var/mobile/Library/ClassicTouch/debug`, relaunch, then read `/tmp/classictouch.log`. |
 
 ## Safety notes

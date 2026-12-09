@@ -7,6 +7,7 @@
 @protocol IPCShellHostDelegate <NSObject>
 - (void)shellMenuButtonTap;
 - (void)shellMenuButtonHeld;
+- (void)shellLockButtonDown;
 - (void)shellLockButton;
 - (void)shellLockButtonHeld;
 - (void)shellVolumeChanged:(NSInteger)direction;
@@ -66,6 +67,7 @@ enum {
     NSTimeInterval _lastMenuHold;
     NSTimeInterval _lastLockToggle;
     NSTimeInterval _lastLockHold;
+    BOOL _lockWokeOnDown;
 }
 + (IPCShellRuntime *)shared;
 - (BOOL)isShellMode;
@@ -75,6 +77,7 @@ enum {
 - (id<IPCPowerDisplayDriver>)powerDisplayDriver;
 - (void)menuButtonTap;
 - (void)menuButtonHeld;
+- (void)lockButtonDown;
 - (void)lockButton;
 - (void)lockButtonHeld;
 - (void)volumeChanged:(NSInteger)direction;

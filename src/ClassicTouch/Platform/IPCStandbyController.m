@@ -149,8 +149,30 @@ static const NSTimeInterval kIPCIdleRefreshInterval = 1.0;
     [_power screenOn];
     [_power undim];
 
+    UIWindow *window = [[UIApplication sharedApplication] keyWindow];
+    [window setNeedsDisplay];
+    [window.layer displayIfNeeded];
+    [CATransaction flush];
+
+    // Give the window server one more pass after the display power state has
+    // settled, so a blanked framebuffer is guaranteed to present a frame.
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(ensureScreenOn)
+                                               object:nil];
+    [self performSelector:@selector(ensureScreenOn) withObject:nil afterDelay:0.25];
+
     _lastActivity = CFAbsoluteTimeGetCurrent();
     [self restartIdleTimer];
+}
+
+- (void)ensureScreenOn {
+    if (!_screenOn) return;
+    [_power screenOn];
+    [_power undim];
+    UIWindow *window = [[UIApplication sharedApplication] keyWindow];
+    [window setNeedsDisplay];
+    [window.layer displayIfNeeded];
+    [CATransaction flush];
 }
 
 #pragma mark - Black cover

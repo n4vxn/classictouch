@@ -131,6 +131,7 @@ static void IPCHIDMainSourcePerform(void *info) {
         break;
 
     case IPCHIDButtonLockDown:
+        if (_delegate) [_delegate shellLockButtonDown];
         [_lockTimer invalidate];
         [_lockTimer release];
         _lockHeld = NO;
@@ -319,6 +320,11 @@ static void IPCResolveMFB(void) {
     UIDevice *d = [UIDevice currentDevice];
     if ([d respondsToSelector:@selector(setBatteryMonitoringEnabled:)])
         [d setBatteryMonitoringEnabled:YES];
+    // The shell owns standby. If iOS's idle timer is left enabled it can try
+    // to lock/sleep the device while the shell is the entire system UI.
+    UIApplication *app = [UIApplication sharedApplication];
+    if ([app respondsToSelector:@selector(setIdleTimerDisabled:)])
+        [app setIdleTimerDisabled:YES];
     // A previous session may have left the panel blanked; unblank on launch.
     if (![self setWindowServerBlanked:NO])
         [self requestDisplayPower:1];
@@ -437,8 +443,11 @@ static void IPCResolveMFB(void) {
 
 - (void)screenOn {
     _screenOn = YES;
-    if (![self setWindowServerBlanked:NO])
-        [self requestDisplayPower:1];
+    // Unblank the window server *and* explicitly power the framebuffer on.
+    // Relying on only one of them left the panel blank-but-lit after wake on
+    // some sessions.
+    [self setWindowServerBlanked:NO];
+    [self requestDisplayPower:1];
     [[IPCHIDSystem shared] setDisplayBrightness:_savedLevel];
     [self applyFactor:1.0f fade:0.20f];
 }
@@ -446,9 +455,11 @@ static void IPCResolveMFB(void) {
 - (BOOL)isScreenOn { return _screenOn; }
 
 - (void)resetIdleTimer {
+    // Keep iOS from auto-locking/suspending the shell; our standby controller
+    // handles dimming and blanking, and must remain able to wake.
     UIApplication *app = [UIApplication sharedApplication];
     if ([app respondsToSelector:@selector(setIdleTimerDisabled:)])
-        [app setIdleTimerDisabled:NO];
+        [app setIdleTimerDisabled:YES];
 }
 
 - (float)batteryLevel {

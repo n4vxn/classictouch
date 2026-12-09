@@ -157,9 +157,9 @@ rm -f /var/mobile/Library/ClassicTouch/disable
 cat /var/mobile/Library/ClassicTouch/supervisor.log
 ```
 
-The supervisor writes `disable`, restores the stock job and reloads it. A
-fail-safe leaves the lean app set; run `classictouch-shell-switch stock` to move
-the stock apps back.
+The supervisor writes `disable`, restores the stock app set and the stock job,
+then reloads it. A fail-safe should land on a normal stock home screen; if the
+app restore failed, run `classictouch-shell-switch stock` manually.
 
 If SSH is not reachable, use the restore method for that device/iOS. The 1G has
 no signed IPSW path anymore, so do not test a 1G without knowing its specific

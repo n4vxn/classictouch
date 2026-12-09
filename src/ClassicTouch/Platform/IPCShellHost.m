@@ -82,8 +82,25 @@
         [_root performSelector:@selector(handleHardwareMenuLongPress)];
 }
 
+- (void)lockButtonDown {
+    if (!_standby) return;
+    // Wake on press-down while blanked. If the up event is lost (or the
+    // display path is still settling), the user is not stuck on a black panel.
+    if (![_standby isScreenOn]) {
+        _lockWokeOnDown = YES;
+        [_standby wake];
+    }
+}
+
 - (void)lockButton {
+    if (!_standby) return;
     NSTimeInterval now = CFAbsoluteTimeGetCurrent();
+    // The down event already woke the screen; swallow its matching up event.
+    if (_lockWokeOnDown) {
+        _lockWokeOnDown = NO;
+        _lastLockToggle = now;
+        return;
+    }
     // HID and GSEvent can deliver the same physical press hundreds of
     // milliseconds apart; 0.75 s swallows the duplicate without making a
     // deliberate second press feel dead.
@@ -146,6 +163,7 @@
 
 - (void)shellMenuButtonTap { [self menuButtonTap]; }
 - (void)shellMenuButtonHeld { [self menuButtonHeld]; }
+- (void)shellLockButtonDown { [self lockButtonDown]; }
 - (void)shellLockButton { [self lockButton]; }
 - (void)shellLockButtonHeld { [self lockButtonHeld]; }
 - (void)shellVolumeChanged:(NSInteger)direction { [self volumeChanged:direction]; }
