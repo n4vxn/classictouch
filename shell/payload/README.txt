@@ -5,7 +5,9 @@ This package installs the ClassicTouch shell so it can replace stock
 SpringBoard on an iPod touch 1G running iPhone OS 3.1.3 (build 7E18).
 
 It is installed DISABLED on purpose. Stock SpringBoard keeps running until you
-opt in, so a bad install never leaves the device without a UI.
+opt in, so a bad install never leaves the device without a UI. The install also
+moves a set of stock apps/locales into /Library/ClassicTouchBackup to leave the
+lean shell app set; Exit to Stock iOS or uninstalling the package restores them.
 
 Activate the shell
 ------------------
@@ -14,15 +16,17 @@ Over SSH (OpenSSH must be installed):
     /usr/libexec/classictouch-shell-enable
 
 The device relaunches into ClassicTouch. If the shell fails to become healthy,
-the supervisor automatically switches back to stock SpringBoard.
+the supervisor automatically switches back to stock SpringBoard (the lean app
+set stays until you run "classictouch-shell-switch stock" or re-enable).
 
 Switching without SSH
 ---------------------
 Inside ClassicTouch: Settings -> Exit to Stock iOS. The supervisor restores
 the real stock SpringBoard launchd job and moves the stripped stock apps back
 (so SpringBoard, Preferences/Cydia and the rest are fully available). To come
-back, open the ClassicTouch app from the stock home screen and choose
-Settings -> Return to Shell; the supervisor re-strips the lean app set.
+back, open "ClassicTouch Return" from the stock home screen and tap
+"Return to Shell"; if the full ClassicTouch app is installed, you can also use
+Settings -> Return to Shell. The supervisor re-strips the lean app set.
 
 Over SSH you can switch the whole mode, including the stock app set:
 
@@ -41,7 +45,12 @@ have volume buttons.
 
 Return to stock SpringBoard over SSH
 ------------------------------------
-    /usr/libexec/classictouch-shell-disable
+    /usr/libexec/classictouch-shell-disable   # stock UI; apps stay lean
+    /usr/libexec/classictouch-shell-switch stock  # stock UI + stock apps
+
+"classictouch-shell-disable" only switches the UI back; the stock apps remain
+in /Library/ClassicTouchBackup. Use "classictouch-shell-switch stock" when you
+want the normal app set as well.
 
 Remove the package
 ------------------

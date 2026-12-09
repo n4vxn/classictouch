@@ -1,14 +1,42 @@
 # ClassicTouch
 
-**ClassicTouch** brings a native Objective-C iPod Classic Click Wheel UI to jailbroken legacy iPod touch devices.
+**ClassicTouch** is a native Objective-C recreation of the iPod Classic Click Wheel interface for jailbroken legacy iPod touch devices. It reads the music already on the device and presents it with the Classic menu, Cover Flow, Now Playing screen and click-wheel navigation.
 
-Run it safely as a standalone app/overlay, or install **ClassicTouch Shell** to boot straight into the iPod Classic interface instead of stock SpringBoard (with stock iOS kept on disk as a recovery path).
+It is shipped in two forms: **ClassicTouch** (an app plus a SpringBoard overlay) and **ClassicTouch Shell** (a replacement for stock SpringBoard itself).
 
-## What it does
-- **iPod Classic UI**: Click Wheel navigation, Cover Flow, Now Playing, Music library, and Classic themes running natively on old hardware.
-- **Two reversible modes**: run it as a normal app + SpringBoard overlay, or replace SpringBoard completely with **ClassicTouch Shell**.
-- **Hardware controls**: Home acts as `MENU` (long-press returns home), Power blanks/wakes the screen (hold `2.5s` for power menu), plus volume buttons where supported.
-- **Built-in safety net**: **ClassicTouch Shell** installs disabled until activated, keeps stock SpringBoard intact, and uses a root watchdog that falls back to stock iOS if the UI fails to start or hangs.
+## What ClassicTouch provides
+
+- **iPod Classic UI**: click-wheel navigation, split menu with preview pane, Cover Flow, Now Playing, and a Classic silver theme.
+- **Music library**: Songs, Artists, Albums and Playlists read from the on-device iTunes library, with album art.
+- **Hardware controls**: Home acts as `MENU` (hold returns to the root menu), Power blanks/wakes the screen, and volume is handled on models that have volume buttons.
+- **Settings**: Cover Flow appearance, click-wheel size and sensitivity, click sound, vibrate, split-screen mode, rescan library, and reset settings.
+- **Shell-only additions**: brightness slider, standby timeout, Restart Shell, Exit to Stock iOS, Restart Device and Power Off, plus a power menu on a 2.5-second power hold.
+- **Safety on the shell**: installs disabled, keeps stock SpringBoard on disk, and runs a root supervisor that falls back to stock iOS if the UI fails to start or stops responding.
+
+## The two packages
+
+### ClassicTouch (App + Overlay)
+ClassicTouch installs as a normal app (`/Applications/ClassicTouch.app`) plus a MobileSubstrate dylib that draws the Classic UI over stock SpringBoard when enabled. Stock iOS remains the system: SpringBoard, the lock screen, daemons, stock apps and system power behavior are untouched. You can switch the overlay off and return to the normal SpringBoard home screen.
+
+### ClassicTouch Shell
+ClassicTouch Shell replaces the `com.apple.SpringBoard` launchd job, so the device boots straight into ClassicTouch instead of stock SpringBoard. The shell owns input, display power and the power button, and includes a supervisor that restores stock SpringBoard if the shell does not become healthy or stops heartbeating. Stock SpringBoard and its launchd job are kept as the recovery path, and the package also installs a small **ClassicTouch Return** app for switching back from stock.
+
+### What is the same, what changes
+
+Both packages provide the same ClassicTouch UI and music features. The difference is how much of iOS ClassicTouch owns:
+
+| | ClassicTouch (App + Overlay) | ClassicTouch Shell |
+|---|---|---|
+| Runs as | App + MobileSubstrate dylib inside stock SpringBoard | Replacement for the SpringBoard launchd job |
+| Stock SpringBoard | Stays active; overlay can be switched off | Not loaded; kept on disk as recovery |
+| MobileSubstrate | Required | Not used |
+| System buttons and power | Handled by stock iOS | Handled by ClassicTouch Shell (blank/wake, power menu) |
+| Brightness and standby | Stock iOS settings | ClassicTouch Settings |
+| Activation | Respring after install | Installs disabled; enable over SSH |
+| Recovery | Turn the overlay off | Supervisor fail-safe, Exit to Stock iOS, SSH commands |
+| Tested target | iPod touch 1G on iPhone OS 3.1.3 | iPod touch 1G on iPhone OS 3.1.3 only |
+
+Do not run the overlay and ClassicTouch Shell at the same time. The installers detect the other package and keep the overlay disabled automatically.
 
 ## Supported devices
 
@@ -22,52 +50,37 @@ Run it safely as a standalone app/overlay, or install **ClassicTouch Shell** to 
 - **Experimental / Not ready:** Other iOS versions (`iOS 4–6`, where `IPCShellHost6` is still a stub) and other devices are untested (`classictouch-shell-enable` blocks other targets unless `--force` is passed for testing).
 - **Not supported:** Non-jailbroken devices, `iOS 1.x – 3.0`, `iOS 7+`, `arm64`, or rootless jailbreaks.
 
-## Quick start (Install)
+## Installation
 
-Download the `.deb` you want from the **[Releases](https://github.com/n4vxn/classictouch/releases)** page (or build from source below).
+Download the `.deb` you want from the **[Releases](https://github.com/n4vxn/classictouch/releases)** page, or build it from source. Each package has a full guide with requirements, recovery and troubleshooting:
 
-> **Requirements:** Jailbroken device with **OpenSSH** (for SSH install) or **iFile** (for on-device install). **ClassicTouch (App + Overlay)** also requires **MobileSubstrate** from Cydia. Do not enable the overlay and Shell at the same time.
+- **[ClassicTouch (App + Overlay) installation guide](docs/INSTALL-APP.md)**
+- **[ClassicTouch Shell installation guide](docs/INSTALL-SHELL.md)**
 
 ### ClassicTouch (App + Overlay)
-Install `com.n4vxn.classictouch_1.0_iphoneos-arm.deb`:
-
-- **On-device (iFile):** Tap the `.deb` in **iFile → Installer**, then respring.
-- **SSH (`OpenSSH`):**
-  ```sh
-  scp com.n4vxn.classictouch_1.0_iphoneos-arm.deb root@<device-ip>:/tmp/
-  ssh root@<device-ip> "dpkg -i /tmp/com.n4vxn.classictouch_1.0_iphoneos-arm.deb && killall SpringBoard"
-  ```
-
-To switch the overlay off and return to stock SpringBoard: open **Settings → Exit to SpringBoard** inside ClassicTouch.
+Install `com.n4vxn.classictouch_1.0_iphoneos-arm.deb` with **iFile** or SSH, then respring. Requires MobileSubstrate. See the [full guide](docs/INSTALL-APP.md).
 
 ### ClassicTouch Shell (Replaces SpringBoard)
-1. Install `com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb` via iFile or SSH:
-   ```sh
-   scp com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb root@<device-ip>:/tmp/
-   ssh root@<device-ip> "dpkg -i /tmp/com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb"
-   ```
-   *(Installs disabled by default so stock SpringBoard stays active until you enable it.)*
-2. Activate over SSH:
-   ```sh
-   ssh root@<device-ip> /usr/libexec/classictouch-shell-enable
-   ```
-3. **Switch back without SSH:** in ClassicTouch Shell, open **Settings → Exit to Stock iOS**. This restores stock SpringBoard and the stock apps. To return to the shell later, open **ClassicTouch Return** and tap **Return to Shell** (or, if the full app is installed, open **ClassicTouch → Settings → Return to Shell**).
+Install `com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb` with **iFile** or SSH. It installs disabled so stock SpringBoard keeps running; activate it once over SSH:
 
-## Useful commands (Shell)
 ```sh
-/usr/libexec/classictouch-shell-enable        # activate ClassicTouch Shell (--force to test other targets)
-/usr/libexec/classictouch-shell-disable       # return to stock SpringBoard (always safe to run)
-/usr/libexec/classictouch-shell-switch stock  # restore stock apps + SpringBoard temporarily
-/usr/libexec/classictouch-shell-switch shell  # switch back to ClassicTouch Shell
+/usr/libexec/classictouch-shell-enable
 ```
 
-**Uninstall:**
+Use **Settings → Exit to Stock iOS** to go back to stock, and **ClassicTouch Return** (or **Settings → Return to Shell** in the full app) to come back. See the [full guide](docs/INSTALL-SHELL.md).
+
+### Shell commands
+
 ```sh
-dpkg -r com.n4vxn.classictouch
-dpkg -r com.n4vxn.classictouch.shell
+/usr/libexec/classictouch-shell-enable        # activate ClassicTouch Shell (--force to test other targets)
+/usr/libexec/classictouch-shell-disable       # return to stock SpringBoard (apps stay lean)
+/usr/libexec/classictouch-shell-switch stock  # return to stock SpringBoard + restore stock apps
+/usr/libexec/classictouch-shell-switch shell  # switch back to ClassicTouch Shell
+/usr/libexec/classictouch-shell-switch status # show the current mode
 ```
 
 ## Build from source
+
 Requires macOS with the **iPhone OS 3.1.3 SDK** at `work/sdk/iPhoneOS3.1.3.sdk` (or `IPC_SDK`), `clang`, and `ldid`:
 
 ```sh
@@ -81,12 +94,18 @@ make deb-shell          # build ClassicTouch Shell .deb
 Restrict architectures with `IPC_ARCHS`, e.g. `IPC_ARCHS=armv6 make app`.
 
 ## Debug logging
-Off by default. To write logs to `/tmp/classictouch.log` (256 KiB cap), run:
+
+App logging is off by default. To write logs to `/tmp/classictouch.log` (256 KiB cap), run:
+
 ```sh
 touch /var/mobile/Library/ClassicTouch/debug
 ```
-and relaunch the UI. Remove the file to turn logging off.
+
+and relaunch the UI. Remove the file to turn logging off. The shell supervisor writes `/var/mobile/Library/ClassicTouch/supervisor.log`.
 
 ## Documentation
+
 - [Architecture & module map](docs/ARCHITECTURE.md)
 - [ClassicTouch Shell reverse engineering notes](docs/classictouch-shell-RE.md)
+- [ClassicTouch (App + Overlay) installation](docs/INSTALL-APP.md)
+- [ClassicTouch Shell installation](docs/INSTALL-SHELL.md)
