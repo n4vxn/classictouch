@@ -13,9 +13,14 @@ once.
 ## Supported target
 
 - **Tested:** iPod touch 1G (`iPod1,1`) on **iPhone OS 3.1.3**.
-- **Experimental / not ready:** other iOS versions (the iOS 4–6 backend,
-  `IPCShellHost6`, is still a stub) and other devices. The activation script
-  refuses other hardware/iOS versions unless `--force` is passed for testing.
+- **Experimental, untested:** iPod touch 2G / 3G / 4G on iOS 3–5. They use the
+  legacy SpringBoard-owned path, but only 3.1.3 has been validated.
+- **Not ready:** iOS 6 targets (iPod touch 4G on 6.1.6, iPod touch 5G on 6.x).
+  `backboardd` owns HID/display there and `IPCShellHost6` is still a stub.
+- The activation script refuses other hardware/iOS versions unless `--force`
+  is passed for testing. See the
+  [device support matrix](DEVICE-SUPPORT.md) and
+  [porting guide](PORTING.md) before testing.
 - **Not supported:** non-jailbroken devices, iOS 1.x–3.0, iOS 7+, `arm64` or
   rootless jailbreaks.
 

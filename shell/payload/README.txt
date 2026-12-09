@@ -72,5 +72,7 @@ Troubleshooting
 
 Supported target
 ----------------
-iPod touch 1G (iPod1,1), iPhone OS 3.1.3. The iOS 4/6 backend is not finished,
-so do not install this on other models or firmware versions yet.
+iPod touch 1G (iPod1,1), iPhone OS 3.1.3 only. iOS 3-5 on other iPods still use
+the legacy SpringBoard-owned path but are untested; iOS 6+ uses backboardd and
+the IPCShellHost6 backend is not implemented. Do not install this on other
+models or firmware versions yet.

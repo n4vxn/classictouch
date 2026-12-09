@@ -47,8 +47,11 @@ Do not run the overlay and ClassicTouch Shell at the same time. The installers d
 
 ### ClassicTouch Shell (`.deb`)
 - **Tested on real hardware:** **`iPod touch 1G` (`iPod1,1`) on `iPhone OS 3.1.3` only.**
-- **Experimental / Not ready:** Other iOS versions (`iOS 4–6`, where `IPCShellHost6` is still a stub) and other devices are untested (`classictouch-shell-enable` blocks other targets unless `--force` is passed for testing).
-- **Not supported:** Non-jailbroken devices, `iOS 1.x – 3.0`, `iOS 7+`, `arm64`, or rootless jailbreaks.
+- **Experimental (legacy path, untested):** iPod touch 2G / 3G / 4G on their iOS 3.x–5.x releases. These use the same SpringBoard-owned HID/display model, but only 3.1.3 has been validated.
+- **Not ready:** iPod touch 4G on iOS 6.1.6 and iPod touch 5G on iOS 6.x. iOS 6 uses `backboardd`; `IPCShellHost6` is still a stub.
+- **Not supported:** iPhone/iPad, non-jailbroken devices, `iOS 1.x – 3.0`, `iOS 7+`, `arm64`, or rootless jailbreaks.
+
+The app package is built for any jailbroken 32-bit rootful iPod on iOS 3.1–6.1.6 with MobileSubstrate, but only 1G 3.1.3 is tested. The shell package is much narrower: it only activates on 1G 3.1.3 until another backend is ported. See the **[full device matrix and status definitions](docs/DEVICE-SUPPORT.md)**.
 
 ## Installation
 
@@ -119,3 +122,5 @@ your own risk; the software is provided "as is", without warranty.
 - [ClassicTouch Shell reverse engineering notes](docs/classictouch-shell-RE.md)
 - [ClassicTouch (App + Overlay) installation](docs/INSTALL-APP.md)
 - [ClassicTouch Shell installation](docs/INSTALL-SHELL.md)
+- [Device support matrix](docs/DEVICE-SUPPORT.md)
+- [Porting and testing support for other devices](docs/PORTING.md)

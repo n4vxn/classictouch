@@ -29,6 +29,9 @@ The package name is `com.n4vxn.classictouch`; the `.deb` is
   (`armv6` / `armv7`, iPod touch 2G–5G) with MobileSubstrate.
 - **Not supported:** non-jailbroken devices, iOS 1.x–3.0, iOS 7+, `arm64`, or
   rootless jailbreaks.
+
+See the [device support matrix](DEVICE-SUPPORT.md) for the full list and what
+each status means.
 - **iFile** or **OpenSSH** for the install itself.
 
 ## Before you install
