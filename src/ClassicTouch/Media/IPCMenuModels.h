@@ -43,6 +43,7 @@ typedef enum {
     IPCMenuActionRestartShell,
     IPCMenuActionExitToStock,
     IPCMenuActionCycleStandby,
+    IPCMenuActionBrightness,
     IPCMenuActionRebootDevice,
     IPCMenuActionPowerOffDevice,
     IPCMenuActionReturnToShell
@@ -120,6 +121,7 @@ typedef enum {
     IPCMenuScreenKindAlbumSongs,
     IPCMenuScreenKindSongs,
     IPCMenuScreenKindSettings,
+    IPCMenuScreenKindBrightness,
     IPCMenuScreenKindAbout
 } IPCMenuScreenKind;
 

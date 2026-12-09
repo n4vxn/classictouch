@@ -10,6 +10,8 @@
 //   sub_41DAC  keyboard usage decode (Consumer page 0x0C)
 //   sub_411CC  digitizer -> GSEvent
 //   sub_3FA2C  IOHIDEventSystemSetProperty("DisplayBrightness", ...)
+//   sub_3FC68  fade engine: "DisplayBrightnessFadePeriod" then
+//              "DisplayBrightnessFactorWithFade" (this is the real screen off)
 
 extern NSString *const IPCHIDTouchNotification;
 
@@ -49,4 +51,8 @@ typedef enum {
 // Backlight is a HID system property, not a GraphicsServices call.
 - (void)setDisplayBrightness:(float)level;
 - (void)setDisplayBrightnessFactor:(float)level;
+// Stock SpringBoard changes the backlight through these two properties: the
+// period arms a fade, then the factor-with-fade value drives the transition.
+- (void)setDisplayBrightnessFadePeriod:(float)seconds;
+- (void)setDisplayBrightnessFactorWithFade:(float)level;
 @end

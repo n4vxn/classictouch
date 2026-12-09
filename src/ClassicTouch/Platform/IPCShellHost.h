@@ -84,5 +84,7 @@ enum {
 - (BOOL)noteUserActivity;
 // Re-reads the Standby setting (call after the user cycles it).
 - (void)reloadStandby;
+// Applies a user backlight level (0.0-1.0) and resets the idle timer.
+- (void)setBrightness:(float)value;
 - (BOOL)isScreenOn;
 @end

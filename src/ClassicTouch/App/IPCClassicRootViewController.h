@@ -12,6 +12,7 @@
 @class IPCMenuScreen;
 @class IPCMenuBuilder;
 @class IPCAudioController;
+@class IPCBrightnessView;
 
 @protocol IPCClassicRootDelegate <NSObject>
 - (void)classicRootDidRequestExit:(id)controller;
@@ -31,6 +32,7 @@
     IPCClassicView *_viewport;
     IPCWheelControlView *_wheel;
     IPCWheelInputController *_wheelInput;
+    IPCBrightnessView *_brightnessView;
     NSInteger _cfDirection;
     CGFloat _cfArcAccum;
     NSTimeInterval _cfLastStepTime;

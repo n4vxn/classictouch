@@ -279,6 +279,8 @@ static NSString *IPCSongCountString(NSInteger count) {
     r = [IPCMenuRow row:@"Vibrate" subtitle:(settings.vibrateEnabled ? @"On" : @"Off") action:IPCMenuActionToggleVibrate chevron:YES]; [s add:r];
     r = [IPCMenuRow row:@"Split Screen Mode" subtitle:(settings.splitScreenEnabled ? @"On" : @"Off") action:IPCMenuActionToggleSplit chevron:YES]; [s add:r];
     if (shell) {
+        r = [IPCMenuRow row:@"Brightness" subtitle:[settings brightnessTitle] action:IPCMenuActionBrightness chevron:YES];
+        [s add:r];
         r = [IPCMenuRow row:@"Standby" subtitle:[settings standbyTitle] action:IPCMenuActionCycleStandby chevron:YES];
         [s add:r];
     }
@@ -304,6 +306,13 @@ static NSString *IPCSongCountString(NSInteger count) {
             [s add:r];
         }
     }
+    return s;
+}
+
+- (IPCMenuScreen *)brightnessScreen {
+    IPCMenuScreen *s = [IPCMenuScreen screen:@"Brightness"];
+    s.kind = IPCMenuScreenKindBrightness;
+    s.fullWidth = YES;
     return s;
 }
 

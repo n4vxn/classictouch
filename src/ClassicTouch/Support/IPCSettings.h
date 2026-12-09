@@ -34,6 +34,8 @@ typedef enum {
 // Seconds of inactivity before the ClassicTouch Shell dims and blanks the screen.
 // 0 disables standby.
 @property (nonatomic, assign) NSInteger standbySeconds;
+// User backlight level, 0.05-1.0.
+@property (nonatomic, assign) float brightness;
 
 - (void)load;
 - (void)save;
@@ -41,6 +43,7 @@ typedef enum {
 - (NSString *)wheelSensitivityTitle;
 - (NSString *)coverFlowTitle;
 - (NSString *)standbyTitle;
+- (NSString *)brightnessTitle;
 - (void)cycleWheelSize;
 - (void)cycleWheelSensitivity;
 - (void)cycleCoverFlow;

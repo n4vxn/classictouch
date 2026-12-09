@@ -34,6 +34,7 @@ COMMON=(
   "$SRC/UI/SplitMenu/IPCClassicView.m"
   "$SRC/UI/StatusBar/IPCBatteryView.m"
   "$SRC/UI/SplitMenu/IPCPreviewArtView.m"
+  "$SRC/UI/SplitMenu/IPCBrightnessView.m"
   "$SRC/Support/IPCSettings.m"
   "$SRC/Support/IPCDiagnostics.m"
   "$SRC/UI/Wheel/IPCWheelControlView.m"

@@ -88,12 +88,25 @@ else           GSSendSystemEvent(event);
 `IORegisterForSystemPower` / `IOAllowPowerChange` and
 `IOPMAssertionCreateWithName` / `IOPMAssertionRelease`.
 
-Backlight is **not** a GraphicsServices call in stock SpringBoard. It is:
+Backlight is **not** a GraphicsServices call in stock SpringBoard. It is an
+IOHIDEventSystem property, and the property depends on the operation:
 
-```c
-IOHIDEventSystemSetProperty(gHID, CFSTR("DisplayBrightness"), @(level));
-IOHIDEventSystemSetProperty(gHID, CFSTR("DisplayBrightnessFactor"), @(level));
-```
+| Method | HID property | Notes |
+|---|---|---|
+| `setBacklightLevel:` (`sub_3FA2C`) | `DisplayBrightness` | Absolute user level; the value the Settings slider changes. |
+| `setBacklightFactor:` -> fade engine (`sub_3FC68`) | `DisplayBrightnessFadePeriod`, then `DisplayBrightnessFactorWithFade` | Fades the multiplier used for dim/undim/screen off. |
+| no-fade branch (`sub_3FC68`) | `DisplayBrightnessFactor` | Immediate factor when the fade period is not positive. |
+| `setBacklightFactorPending:` (`sub_3FAAC`) | `DisplayBrightnessFactorPending` | Arms the next factor. |
+
+`turnOffBacklight` (`sub_3E48`) is `[self setBacklightFactor:0.0]`, i.e. the fade
+engine, not `DisplayBrightness = 0`. Setting `DisplayBrightness` to 0 is clamped
+by the panel driver on the 1G (the property reads back 0 but the backlight stays
+lit). Screen off must therefore drive `DisplayBrightnessFactorWithFade` to 0 and
+leave `DisplayBrightness` at the user level so wake restores it.
+
+`lockDevice:` (`sub_3C28`) routes through `sharedAwayController` and
+`frontLocked:animate:automatically:`; the away controller owns the lock-screen
+transition.
 
 `-[VolumeControl handleVolumeEvent:]` switches on `GSEventGetType()` and
 distinguishes increase/decrease with a 5 ms `cancelPreviousPerformRequests`

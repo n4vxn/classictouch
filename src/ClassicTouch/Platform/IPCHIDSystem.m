@@ -16,6 +16,7 @@ extern int IOHIDEventSystemOpen(IOHIDEventSystemRef system, IPCHIDCallback callb
                                 void *refcon, void *sysCallback, CFDictionaryRef props);
 extern int IOHIDEventSystemSetProperty(IOHIDEventSystemRef system, CFStringRef key,
                                        CFTypeRef value);
+extern CFTypeRef IOHIDEventSystemGetProperty(IOHIDEventSystemRef system, CFStringRef key);
 extern int IOHIDEventGetType(IOHIDEventRef event);
 extern long IOHIDEventGetIntegerValue(IOHIDEventRef event, unsigned int field);
 extern double IOHIDEventGetFloatValue(IOHIDEventRef event, unsigned int field);
@@ -138,6 +139,11 @@ static void *IPCHIDThreadMain(void *ctx) {
     NSNumber *value = [NSNumber numberWithFloat:level];
     IOHIDEventSystemSetProperty((IOHIDEventSystemRef)_system,
                                 CFSTR("DisplayBrightness"), (CFTypeRef)value);
+    if (IPCDebugEnabled()) {
+        id got = (id)IOHIDEventSystemGetProperty((IOHIDEventSystemRef)_system,
+                                                 CFSTR("DisplayBrightness"));
+        IPCLog([NSString stringWithFormat:@"power: brightness set %.2f read %@", level, got]);
+    }
 }
 
 - (void)setDisplayBrightnessFactor:(float)level {
@@ -145,6 +151,30 @@ static void *IPCHIDThreadMain(void *ctx) {
     NSNumber *value = [NSNumber numberWithFloat:level];
     IOHIDEventSystemSetProperty((IOHIDEventSystemRef)_system,
                                 CFSTR("DisplayBrightnessFactor"), (CFTypeRef)value);
+    if (IPCDebugEnabled()) {
+        id got = (id)IOHIDEventSystemGetProperty((IOHIDEventSystemRef)_system,
+                                                 CFSTR("DisplayBrightnessFactor"));
+        IPCLog([NSString stringWithFormat:@"power: factor set %.2f read %@", level, got]);
+    }
+}
+
+- (void)setDisplayBrightnessFadePeriod:(float)seconds {
+    if (!_system) return;
+    NSNumber *value = [NSNumber numberWithFloat:seconds];
+    IOHIDEventSystemSetProperty((IOHIDEventSystemRef)_system,
+                                CFSTR("DisplayBrightnessFadePeriod"), (CFTypeRef)value);
+}
+
+- (void)setDisplayBrightnessFactorWithFade:(float)level {
+    if (!_system) return;
+    NSNumber *value = [NSNumber numberWithFloat:level];
+    IOHIDEventSystemSetProperty((IOHIDEventSystemRef)_system,
+                                CFSTR("DisplayBrightnessFactorWithFade"), (CFTypeRef)value);
+    if (IPCDebugEnabled()) {
+        id got = (id)IOHIDEventSystemGetProperty((IOHIDEventSystemRef)_system,
+                                                 CFSTR("DisplayBrightnessFactorWithFade"));
+        IPCLog([NSString stringWithFormat:@"power: fade factor set %.2f read %@", level, got]);
+    }
 }
 
 - (void)handleRawEvent:(id)eventObject {

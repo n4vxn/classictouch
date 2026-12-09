@@ -52,6 +52,12 @@
     _standbySeconds = v ? [v integerValue] : 120;
     if (_standbySeconds < 0) _standbySeconds = 0;
 
+    v = [file objectForKey:@"ipc.brightness"];
+    if (!v) v = [defaults objectForKey:@"ipc.brightness"];
+    _brightness = v ? [v floatValue] : 1.0f;
+    if (_brightness < 0.05f) _brightness = 0.05f;
+    if (_brightness > 1.0f) _brightness = 1.0f;
+
     _touchScreenEnabled = NO;
     if (_wheelSize > IPCWheelSizeLarge) _wheelSize = IPCWheelSizeMedium;
     if (_wheelSensitivity > IPCWheelSensitivityHigh) _wheelSensitivity = IPCWheelSensitivityMedium;
@@ -66,6 +72,7 @@
     [defaults setBool:_vibrateEnabled forKey:@"ipc.vibrate"];
     [defaults setBool:_splitScreenEnabled forKey:@"ipc.split"];
     [defaults setInteger:_standbySeconds forKey:@"ipc.standby"];
+    [defaults setFloat:_brightness forKey:@"ipc.brightness"];
     [defaults synchronize];
 }
 
@@ -81,6 +88,11 @@
 
 - (NSString *)coverFlowTitle {
     return _coverFlowAppearance == IPCCoverFlowBig ? @"Big" : @"Original";
+}
+
+- (NSString *)brightnessTitle {
+    return [NSString stringWithFormat:@"%d%%",
+            (int)(_brightness * 100.0f + 0.5f)];
 }
 
 - (NSString *)standbyTitle {
@@ -131,6 +143,7 @@
     _splitScreenEnabled = YES;
     _touchScreenEnabled = NO;
     _standbySeconds = 120;
+    _brightness = 1.0f;
     [self save];
 }
 

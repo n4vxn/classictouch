@@ -27,6 +27,7 @@
                                   items:(NSArray *)items
                                    kind:(IPCMenuScreenKind)kind;
 - (IPCMenuScreen *)settingsScreen;
+- (IPCMenuScreen *)brightnessScreen;
 - (IPCMenuScreen *)aboutScreen;
 
 @end

@@ -298,25 +298,34 @@ static void IPCHIDMainSourcePerform(void *info) {
 
 - (void)stop { }
 
+// Stock turns the panel off by fading DisplayBrightnessFactor to 0; the level
+// (DisplayBrightness) is kept so wake restores the user's slider position.
+- (void)applyFactor:(float)factor fade:(float)seconds {
+    [[IPCHIDSystem shared] setDisplayBrightnessFadePeriod:seconds];
+    [[IPCHIDSystem shared] setDisplayBrightnessFactorWithFade:
+        IPCClamp(factor, 0.0f, 1.0f)];
+}
+
 - (void)setBacklightLevel:(float)level {
     float value = IPCClamp(level, 0.0f, 1.0f);
-    // Backlight lives on the HID event system on iOS 3-5.
-    [[IPCHIDSystem shared] setDisplayBrightnessFactor:value];
+    // Remember the user's chosen level, but never overwrite it with dim/off.
+    if (value > 0.05f) _savedLevel = value;
     [[IPCHIDSystem shared] setDisplayBrightness:value];
 }
 
-- (void)dim { [self setBacklightLevel:0.20f]; }
-- (void)undim { [self setBacklightLevel:1.0f]; }
+- (void)dim { [[IPCHIDSystem shared] setDisplayBrightness:_savedLevel * 0.20f]; }
+- (void)undim { [[IPCHIDSystem shared] setDisplayBrightness:_savedLevel]; }
 
 - (void)screenOff {
     if (!_screenOn) return;
     _screenOn = NO;
-    [self setBacklightLevel:0.0f];
+    [self applyFactor:0.0f fade:0.20f];
 }
 
 - (void)screenOn {
     _screenOn = YES;
-    [self setBacklightLevel:_savedLevel > 0.1f ? _savedLevel : 1.0f];
+    [[IPCHIDSystem shared] setDisplayBrightness:_savedLevel];
+    [self applyFactor:1.0f fade:0.20f];
 }
 
 - (BOOL)isScreenOn { return _screenOn; }

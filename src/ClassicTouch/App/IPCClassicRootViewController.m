@@ -13,6 +13,7 @@
 #import "IPCDeviceProfile.h"
 #import "IPCShellHost.h"
 #import "IPCMenuBuilder.h"
+#import "IPCBrightnessView.h"
 
 
 
@@ -39,6 +40,7 @@
     [_menuBuilder release];
     [_screens release];
     [_viewport release];
+    [_brightnessView release];
     [_wheelInput stop];
     [_wheelInput release];
     [_wheel release];
@@ -68,6 +70,10 @@
     _wheelInput.enabled = [[IPCShellRuntime shared] isShellMode];
     [self.view addSubview:_viewport];
     [self.view addSubview:_wheel];
+
+    _brightnessView = [[IPCBrightnessView alloc] initWithFrame:CGRectZero];
+    _brightnessView.hidden = YES;
+    [_viewport addSubview:_brightnessView];
 
     [self applySettings];
     [self rebuildScreens];
@@ -151,6 +157,11 @@
     CGFloat wheelTop = vh - metrics.deckOverlap;
     _viewport.frame = CGRectMake(0, 0, b.size.width, vh);
     _wheel.frame = CGRectMake(0, wheelTop, b.size.width, b.size.height - wheelTop);
+    CGFloat scale = IPCScaleForRect(_viewport.bounds);
+    CGFloat statusH = IPC_STATUS_H * scale;
+    if (statusH > _viewport.bounds.size.height) statusH = 0.0f;
+    _brightnessView.frame = CGRectMake(0, statusH, _viewport.bounds.size.width,
+                                       _viewport.bounds.size.height - statusH);
     [_viewport setNeedsDisplay];
     [_wheel setNeedsDisplay];
 }
@@ -167,6 +178,9 @@
     _viewport.splitScreen = s.splitScreenEnabled;
     [[IPCFeedback shared] setEnabled:s.clickSoundEnabled];
     [[IPCFeedback shared] setVibrateEnabled:s.vibrateEnabled];
+    if ([[IPCShellRuntime shared] isShellMode])
+        [[IPCShellRuntime shared] setBrightness:s.brightness];
+    if (_brightnessView) _brightnessView.brightness = s.brightness;
     [[IPCShellRuntime shared] reloadStandby];
     [_wheel setNeedsDisplay];
     [_viewport setNeedsDisplay];
@@ -295,6 +309,8 @@
     case IPCMenuScreenKindSettings:
         fresh = [_menuBuilder settingsScreen];
         break;
+    case IPCMenuScreenKindBrightness:
+        return;
     case IPCMenuScreenKindAbout:
         fresh = [_menuBuilder aboutScreen];
         break;
@@ -308,6 +324,7 @@
     [_screens addObject:fresh];
     [_viewport setScreen:fresh resetScroll:NO];
     [_viewport setPreviewArtItems:[self libraryCoverItems]];
+    [self updateBrightnessViewVisibility];
     [self refreshPreview];
 }
 
@@ -320,6 +337,7 @@
     _viewport.nowPlaying = NO;
     [_viewport setScreen:_rootScreen resetScroll:YES];
     [_viewport setPreviewArtItems:[self libraryCoverItems]];
+    [self updateBrightnessViewVisibility];
     [self refreshPreview];
 }
 
@@ -331,6 +349,7 @@
     [self setCoverFlowActive:NO];
     _viewport.nowPlaying = NO;
     [_viewport transitionToScreen:screen resetScroll:YES direction:1];
+    [self updateBrightnessViewVisibility];
     [self refreshPreview];
 }
 
@@ -340,6 +359,7 @@
         [self setCoverFlowActive:NO];
         _viewport.nowPlaying = NO;
         [_viewport transitionToScreen:[_screens lastObject] resetScroll:NO direction:-1];
+        [self updateBrightnessViewVisibility];
         [self refreshPreview];
     }
 }
@@ -397,6 +417,8 @@
         case IPCMenuActionTogglePlay: [_audio togglePlayPause]; break;
         case IPCMenuActionNext: [_audio next]; break;
         case IPCMenuActionPrevious: [_audio previous]; break;
+        case IPCMenuActionBrightness:
+            [self pushScreen:[_menuBuilder brightnessScreen]]; break;
         case IPCMenuActionCycleStandby:
             [st cycleStandby];
             [[IPCShellRuntime shared] reloadStandby];
@@ -423,6 +445,7 @@
     [_screens addObject:screen];
     screen.selectedIndex = sel;
     [_viewport setScreen:screen resetScroll:NO];
+    [self updateBrightnessViewVisibility];
 }
 
 - (void)setCoverFlowActive:(BOOL)active {
@@ -539,6 +562,41 @@
     [_viewport setNeedsDisplay];
 }
 
+- (void)updateBrightnessViewVisibility {
+    BOOL show = ([[self currentScreen] kind] == IPCMenuScreenKindBrightness);
+    if (!_brightnessView) return;
+    _brightnessView.hidden = !show;
+    if (show) {
+        _brightnessView.brightness = [[IPCSettings shared] brightness];
+        [_brightnessView setNeedsDisplay];
+    }
+}
+
+- (void)adjustBrightnessBy:(CGFloat)delta {
+    IPCSettings *st = [IPCSettings shared];
+    CGFloat value = IPCClamp(st.brightness + delta, 0.05f, 1.0f);
+    if (value == st.brightness) return;
+
+    st.brightness = value;
+    [st save];
+    [[IPCShellRuntime shared] setBrightness:value];
+    _brightnessView.brightness = value;
+
+    // Keep the Settings row subtitle current for when MENU returns.
+    NSUInteger i;
+    for (i = 0; i < [_screens count]; i++) {
+        IPCMenuScreen *screen = [_screens objectAtIndex:i];
+        if (screen.kind != IPCMenuScreenKindSettings) continue;
+        NSUInteger j;
+        for (j = 0; j < [screen count]; j++) {
+            IPCMenuRow *row = [screen rowAt:j];
+            if (row.action == IPCMenuActionBrightness)
+                row.subtitle = [st brightnessTitle];
+        }
+    }
+    [_viewport setNeedsDisplay];
+}
+
 #pragma mark - IPCWheelInputDelegate
 
 - (BOOL)wheelInputShouldConsumeForWake {
@@ -578,6 +636,10 @@
 #pragma mark - IPCWheelControlDelegate
 
 - (void)wheelDidRotateForward:(IPCWheelControlView *)wheel {
+    if ([[self currentScreen] kind] == IPCMenuScreenKindBrightness) {
+        [self adjustBrightnessBy:0.05f];
+        return;
+    }
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];
@@ -592,6 +654,10 @@
 }
 
 - (void)wheelDidRotateBackward:(IPCWheelControlView *)wheel {
+    if ([[self currentScreen] kind] == IPCMenuScreenKindBrightness) {
+        [self adjustBrightnessBy:-0.05f];
+        return;
+    }
     if (_viewport.nowPlaying) { [_viewport nowPlayingWheelStep:-1]; return; }
     if ([_viewport coverFlowAlbumVisible]) {
         IPCMediaItem *before = [_viewport coverFlowAlbumSelectedItem];
@@ -670,6 +736,7 @@
     _viewport.nowPlaying = NO;
     while ([_screens count] > 1) [_screens removeLastObject];
     [_viewport setScreen:_rootScreen resetScroll:NO];
+    [self updateBrightnessViewVisibility];
     [self refreshPreview];
 }
 
@@ -696,6 +763,7 @@
         return;
     }
     IPCMenuScreen *s = [self currentScreen];
+    if (s && s.kind == IPCMenuScreenKindBrightness) { [self popScreen]; return; }
     if (s) [self activateRow:[s rowAt:s.selectedIndex]];
 }
 

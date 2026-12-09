@@ -4,6 +4,7 @@
 #import "IPCCommon.h"
 #import "IPCShellRecovery.h"
 #import "IPCStandbyController.h"
+#import "IPCSettings.h"
 
 // The runtime is the composition root for shell mode. It owns the platform host
 // (input + display), the standby controller and the current root view, and
@@ -41,6 +42,7 @@
 
     _standby = [[IPCStandbyController alloc] initWithPowerDriver:[_host powerDisplayDriver]];
     [_standby start];
+    [self setBrightness:[[IPCSettings shared] brightness]];
 
     _running = YES;
     return YES;
@@ -82,14 +84,17 @@
 
 - (void)lockButton {
     NSTimeInterval now = CFAbsoluteTimeGetCurrent();
-    if (now - _lastLockToggle < 0.20) return;  // debounce duplicate paths
+    // HID and GSEvent can deliver the same physical press hundreds of
+    // milliseconds apart; 0.75 s swallows the duplicate without making a
+    // deliberate second press feel dead.
+    if (now - _lastLockToggle < 0.75) return;
     _lastLockToggle = now;
     [_standby toggle];
 }
 
 - (void)lockButtonHeld {
     NSTimeInterval now = CFAbsoluteTimeGetCurrent();
-    if (now - _lastLockHold < 0.50) return;
+    if (now - _lastLockHold < 0.75) return;
     _lastLockHold = now;
 
     // A hold while asleep should just wake the device.
@@ -130,6 +135,12 @@
 - (BOOL)isScreenOn { return [_standby isScreenOn]; }
 - (BOOL)noteUserActivity { return [_standby noteUserActivity]; }
 - (void)reloadStandby { [_standby reloadSettings]; }
+
+- (void)setBrightness:(float)value {
+    [_standby noteUserActivity];
+    id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
+    if (power) [power setBacklightLevel:value];
+}
 
 #pragma mark - IPCShellHostDelegate
 
