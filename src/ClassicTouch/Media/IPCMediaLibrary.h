@@ -3,6 +3,8 @@
 // IPCMediaItem objects; UI code never touches the filesystem directly.
 #import <Foundation/Foundation.h>
 
+@class UIImage;
+
 @interface IPCMediaLibrary : NSObject
 + (BOOL)isSupported;
 + (NSArray *)songs;
@@ -11,4 +13,7 @@
 + (NSArray *)playlists;
 + (NSArray *)group:(NSArray *)songs by:(NSString *)key;
 + (NSURL *)fileURLForMediaItem:(id)item;
+// Decodes embedded ID3/APIC artwork. Must be called on the main thread: UIKit
+// image decoding from SpringBoard's background scan can deadlock.
++ (UIImage *)artworkForFileAtPath:(NSString *)path;
 @end

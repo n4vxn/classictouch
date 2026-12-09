@@ -58,6 +58,7 @@ typedef enum {
     unsigned long long _persistentID;
     id _nativeItem;
     NSURL *_fileURL;
+    BOOL _hasArtwork;
     UIImage *_artwork;
     BOOL _artworkTried;
     UIImage *_thumbArtwork;
@@ -74,6 +75,7 @@ typedef enum {
 @property (nonatomic, assign) unsigned long long persistentID;
 @property (nonatomic, retain) id nativeItem;
 @property (nonatomic, retain) NSURL *fileURL;
+@property (nonatomic, assign) BOOL hasArtwork;
 @property (nonatomic, retain) UIImage *artwork;
 
 - (NSString *)displayTitle;

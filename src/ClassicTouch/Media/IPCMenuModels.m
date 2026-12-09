@@ -1,5 +1,6 @@
 #import "IPCMenuModels.h"
 #import "IPCCommon.h"
+#import "IPCMediaLibrary.h"
 #import <MediaPlayer/MediaPlayer.h>
 #include <math.h>
 
@@ -22,6 +23,7 @@ UIImage *IPCDownscaleImage(UIImage *src, CGFloat maxDim) {
 @synthesize title = _title, artist = _artist, album = _album;
 @synthesize albumArtist = _albumArtist, duration = _duration;
 @synthesize persistentID = _persistentID, nativeItem = _nativeItem, artwork = _artwork;
+@synthesize hasArtwork = _hasArtwork;
 @synthesize fileURL = _fileURL;
 
 - (void)dealloc {
@@ -46,6 +48,14 @@ UIImage *IPCDownscaleImage(UIImage *src, CGFloat maxDim) {
 }
 
 - (UIImage *)artworkWithSize:(CGSize)size {
+    // File-based items decode on first use, on the main thread. The background
+    // library scan only records whether an APIC frame exists.
+    if (!_nativeItem && !_artwork && _fileURL && !_artworkTried) {
+        _artworkTried = YES;
+        UIImage *art = [IPCMediaLibrary artworkForFileAtPath:[_fileURL path]];
+        if (art) _artwork = [IPCDownscaleImage(art, 256.0f) retain];
+    }
+
     BOOL small = (size.width <= 64.0f && size.height <= 64.0f);
     BOOL medium = (!small && size.width <= 320.0f && size.height <= 320.0f);
 

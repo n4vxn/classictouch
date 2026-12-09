@@ -6,6 +6,7 @@
 
 @interface IPCMediaLibrary (Private)
 + (NSArray *)songsFromFiles;
++ (NSData *)artworkDataForFileAtPath:(NSString *)path;
 + (UIImage *)artworkForFileAtPath:(NSString *)path;
 + (BOOL)assetURLSupported;
 @end
@@ -24,7 +25,7 @@ static unsigned int IPCID3BE32(const unsigned char *p) {
            ((unsigned int)p[2] << 8) | (unsigned int)p[3];
 }
 
-+ (UIImage *)artworkForFileAtPath:(NSString *)path {
++ (NSData *)artworkDataForFileAtPath:(NSString *)path {
     NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:path];
     if (!fh) return nil;
     NSData *head = [fh readDataOfLength:10];
@@ -69,15 +70,18 @@ static unsigned int IPCID3BE32(const unsigned char *p) {
                 i++;
             }
 
-            if (i < n) {
-                NSData *imgData = [NSData dataWithBytes:p + i length:n - i];
-                UIImage *img = [UIImage imageWithData:imgData];
-                if (img) return img;
-            }
+            if (i < n)
+                return [NSData dataWithBytes:p + i length:n - i];
         }
         pos += 10 + frameSize;
     }
     return nil;
+}
+
++ (UIImage *)artworkForFileAtPath:(NSString *)path {
+    NSData *imgData = [self artworkDataForFileAtPath:path];
+    if (!imgData) return nil;
+    return [UIImage imageWithData:imgData];
 }
 
 static id IPCValue(id obj, NSString *key) {
@@ -165,6 +169,7 @@ static id IPCValue(id obj, NSString *key) {
         NSString *root = @"/var/mobile/Media/iTunes_Control/Music";
         NSFileManager *fm = [NSFileManager defaultManager];
         NSDirectoryEnumerator *e = [fm enumeratorAtPath:root];
+        IPCLog(@"scan enumerator");
         NSString *rel;
         while ((rel = [e nextObject])) {
             NSString *ext = [[rel pathExtension] lowercaseString];
@@ -286,8 +291,10 @@ static id IPCValue(id obj, NSString *key) {
                 if (duration) it.duration = [duration doubleValue];
                 it.fileURL = url;
                 it.persistentID = (unsigned long long)[path hash];
-                UIImage *art = [self artworkForFileAtPath:path];
-                if (art) it.artwork = IPCDownscaleImage(art, 256.0f);
+                // Never touch UIKit here: this runs on a background thread in
+                // SpringBoard. Just record whether embedded art exists; the UI
+                // decodes it lazily on the main thread.
+                it.hasArtwork = ([self artworkDataForFileAtPath:path] != nil);
                 [out addObject:it];
 
                 CFRelease(info);

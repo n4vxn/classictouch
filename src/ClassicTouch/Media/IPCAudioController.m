@@ -490,7 +490,7 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
 
 - (BOOL)itemHasArtwork:(IPCMediaItem *)item {
     if (!item) return NO;
-    if (item.artwork) return YES;
+    if (item.artwork || item.hasArtwork) return YES;
     id native = item.nativeItem;
     if (!native) return NO;
     @try {
