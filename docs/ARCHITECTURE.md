@@ -9,7 +9,7 @@ or OS backend without touching unrelated code.
 | Surface | Package | What it is |
 |---|---|---|
 | ClassicTouch | `com.n4vxn.classictouch` | Standalone app + optional MobileSubstrate SpringBoard overlay. |
-| ClassicTouch Shell | `com.n4vxn.classictouch.shell` | Replaces the `com.apple.SpringBoard` launchd job with the ClassicTouch shell, keeping stock SpringBoard as recovery. |
+| ClassicTouch Shell | `com.n4vxn.classictouch.shell` | Replaces the `com.apple.SpringBoard` launchd job with the ClassicTouch shell, keeping stock SpringBoard as recovery. Includes a small Return to Shell app. |
 
 Both debs ship the same app code. The shell bundle is a second copy of the app
 with bundle id `com.apple.springboard` and `NSPrincipalClass=SpringBoard`.
@@ -27,6 +27,8 @@ src/ClassicTouch/
     IPCTweak.*                      overlay MobileSubstrate overlay
   Input/
     IPCWheelInputController.*       HID touch stream -> press/scroll/tap
+  ClassicTouchReturn/
+    main.m, IPCReturnAppDelegate.*  tiny stock-mode Return to Shell app
   Platform/
     IPCHIDSystem.*                  owns IOHIDEventSystem; buttons + digitizer
     IPCShellHost.*                  runtime + backend protocols/factory

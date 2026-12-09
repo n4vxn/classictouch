@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 
 SDK="${IPC_SDK:-work/sdk/iPhoneOS3.1.3.sdk}"
 SRC="src/ClassicTouch"
+SRC_RETURN="src/ClassicTouchReturn"
 BUILD="build"
 OBJ="$BUILD/obj"
 APP="$BUILD/ClassicTouch.app"
@@ -107,10 +108,41 @@ if [ -f Resources/Themes/Silver.ipctheme/app_icon.png ]; then
 fi
 cp -R Resources/. "$APP/Classic/"
 
+# Tiny return-to-shell app for shell-only installs. It only writes the
+# supervisor's request-resume file; the root supervisor performs the switch.
+RETURN_APP="$BUILD/ClassicTouchReturn.app"
+RETURN_SLICES=()
+for ARCH in $ARCHS; do
+  ARCH_OBJ="$OBJ/return-$ARCH"
+  mkdir -p "$ARCH_OBJ"
+  CFLAGS_RETURN=(-target "$ARCH-apple-darwin9" -isysroot "$SDK" -miphoneos-version-min=3.1.3
+                 -fno-objc-arc -fobjc-runtime=macosx-10.5 -O2 -Wall -Wno-deprecated-declarations
+                 -Wno-unused-parameter -I"$SRC_RETURN")
+  RETURN_OBJS=()
+  for f in "$SRC_RETURN/main.m" "$SRC_RETURN/IPCReturnAppDelegate.m"; do
+    o="$ARCH_OBJ/$(basename "${f%.m}").o"
+    clang "${CFLAGS_RETURN[@]}" -c "$f" -o "$o"
+    RETURN_OBJS+=("$o")
+  done
+  clang -target "$ARCH-apple-darwin9" -isysroot "$SDK" -miphoneos-version-min=3.1.3 \
+    -o "$BUILD/ClassicTouchReturn-$ARCH" "${RETURN_OBJS[@]}" \
+    -framework UIKit -framework Foundation -framework CoreGraphics -lSystem
+  RETURN_SLICES+=("$BUILD/ClassicTouchReturn-$ARCH")
+done
+rm -rf "$RETURN_APP"
+mkdir -p "$RETURN_APP"
+lipo -create "${RETURN_SLICES[@]}" -output "$RETURN_APP/ClassicTouchReturn"
+rm -f "${RETURN_SLICES[@]}"
+cp "$SRC_RETURN/Info.plist" "$RETURN_APP/Info.plist"
+if [ -f Resources/Themes/Silver.ipctheme/app_icon.png ]; then
+  sips -z 57 57 Resources/Themes/Silver.ipctheme/app_icon.png --out "$RETURN_APP/Icon.png" >/dev/null
+fi
+
 if command -v ldid >/dev/null 2>&1; then
   echo "== signing with ldid"
   ldid -S"$SRC/App/ClassicTouch.entitlements" "$APP/ClassicTouch" || true
   ldid -S "$BUILD/ClassicTouchSB.dylib" || true
+  ldid -S "$RETURN_APP/ClassicTouchReturn" || true
 else
   echo "note: ldid not found; binaries are unsigned."
 fi

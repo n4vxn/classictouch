@@ -5,7 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP="build/ClassicTouch.app"
+RETURN_APP="build/ClassicTouchReturn.app"
 [ -x "$APP/ClassicTouch" ] || { echo "run scripts/build_v1.sh first" >&2; exit 1; }
+[ -x "$RETURN_APP/ClassicTouchReturn" ] || { echo "run scripts/build_v1.sh first" >&2; exit 1; }
 
 ROOT="build/shell-deb-root"
 DEB="build"
@@ -21,12 +23,11 @@ mkdir -p "$ROOT/Applications" "$ROOT/Library/ClassicTouch" \
 # com.apple.springboard.UIKit.migserver, so the shell bundle must use the stock
 # bundle id. The standalone ClassicTouch.app keeps its own id.
 cp -R "$APP" "$ROOT/Applications/ClassicTouchShell.app"
-# Also ship the standalone app as the "Return to Shell" switcher. It is
-# copied to /Applications by postinst only when the ClassicTouch package did
-# not already install it, so a shell-only install still has a no-SSH way back
-# from stock SpringBoard.
-cp -R "$APP" "$ROOT/Library/ClassicTouch/ClassicTouchStandalone.app"
-chmod 755 "$ROOT/Library/ClassicTouch/ClassicTouchStandalone.app/ClassicTouch"
+# Small return-to-shell app shown on stock SpringBoard. It has one button and
+# writes the supervisor's request-resume file; the full ClassicTouch app is
+# only part of the separate ClassicTouch package.
+cp -R "$RETURN_APP" "$ROOT/Applications/ClassicTouchReturn.app"
+chmod 755 "$ROOT/Applications/ClassicTouchReturn.app/ClassicTouchReturn"
 plutil -replace CFBundleIdentifier -string com.apple.springboard \
        "$ROOT/Applications/ClassicTouchShell.app/Info.plist"
 plutil -replace CFBundleDisplayName -string SpringBoard \
@@ -74,7 +75,7 @@ Package: $PKG
 Name: ClassicTouch Shell
 Version: $VERSION
 Architecture: iphoneos-arm
-Description: ClassicTouch Shell - replaces the SpringBoard UI with ClassicTouch and keeps stock SpringBoard as the recovery path. Targets iPod touch 1G on iPhone OS 3.1.3. Installed disabled; run /usr/libexec/classictouch-shell-enable over SSH to activate.
+Description: ClassicTouch Shell - replaces the SpringBoard UI with ClassicTouch, keeps stock SpringBoard as the recovery path, and includes a small Return to Shell app. Targets iPod touch 1G on iPhone OS 3.1.3. Installed disabled; run /usr/libexec/classictouch-shell-enable over SSH to activate.
 Maintainer: n4vxn
 Author: n4vxn
 Section: System
@@ -120,15 +121,7 @@ if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib ]; then
   mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib \
      /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off
 fi
-# shell-only installs still need a way back from stock SpringBoard without
-# SSH. Install the standalone switcher only when ClassicTouch did not.
-if [ ! -e /Applications/ClassicTouch.app ] && \
-   [ -d /Library/ClassicTouch/ClassicTouchStandalone.app ]; then
-  cp -R /Library/ClassicTouch/ClassicTouchStandalone.app /Applications/ClassicTouch.app
-  chmod 755 /Applications/ClassicTouch.app/ClassicTouch
-  chown -R 0:0 /Applications/ClassicTouch.app 2>/dev/null || true
-  : > /Library/ClassicTouch/.standalone-installed-by-shell
-fi
+chmod 755 /Applications/ClassicTouchReturn.app/ClassicTouchReturn 2>/dev/null || true
 rm -f /var/mobile/Library/ClassicTouch/disable \
       /var/mobile/Library/ClassicTouch/shell-crashes \
       /var/mobile/Library/ClassicTouch/shell-exits \
@@ -181,15 +174,6 @@ cat > "$ROOT/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
 # Do not delete the new package's files during an upgrade.
 if [ "$1" != "remove" ] && [ "$1" != "purge" ]; then exit 0; fi
-# Remove the switcher only if this package installed it and the real
-# ClassicTouch package does not own /Applications/ClassicTouch.app.
-if [ -e /Library/ClassicTouch/.standalone-installed-by-shell ]; then
-  if ! dpkg -s com.n4vxn.classictouch >/dev/null 2>&1; then
-    rm -rf /Applications/ClassicTouch.app
-  fi
-  rm -f /Library/ClassicTouch/.standalone-installed-by-shell
-fi
-rm -rf /Library/ClassicTouch/ClassicTouchStandalone.app
 rm -f /Library/ClassicTouch/SpringBoard-shell.plist \
       /Library/ClassicTouch/strip-apps-static.sh \
       /Library/ClassicTouch/restore-apps-static.sh \

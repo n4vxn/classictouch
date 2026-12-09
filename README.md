@@ -7,7 +7,8 @@ repository builds two packages:
    MobileSubstrate SpringBoard overlay (`ClassicTouchSB.dylib`).
 2. **ClassicTouch Shell** (`com.n4vxn.classictouch.shell`) — the reversible converter that
    makes ClassicTouch the launchd `com.apple.SpringBoard` shell, with stock
-   SpringBoard kept as the recovery path.
+   SpringBoard kept as the recovery path and a small **ClassicTouch Return**
+   app for switching back from stock.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the module map, boot
 and input flows, safety/recovery contract, build/packaging details, and the
@@ -120,6 +121,7 @@ the root screen. Volume buttons are handled when the hardware has them.
 Installed paths:
 
 - `/Applications/ClassicTouchShell.app` (bundle id `com.apple.springboard`)
+- `/Applications/ClassicTouchReturn.app` (small Return to Shell switcher)
 - `/usr/libexec/classictouch-shell` (launcher used by the SpringBoard job)
 - `/usr/libexec/classictouch-shell-enable`, `/usr/libexec/classictouch-shell-disable`
 - `/usr/libexec/classictouch-shell-supervisor`
