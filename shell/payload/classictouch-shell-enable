@@ -55,6 +55,7 @@ if [ -e "$SHELL_JOB" ] && ! grep -q 'classictouch-shell' "$STOCK" 2>/dev/null; t
 fi
 
 rm -f "$D/disable" "$D/shell-crashes" "$D/shell-exits" \
+      "$D/shell-healthy" "$D/shell-heartbeat" \
       /Library/ClassicTouch/shell.hold
 # Tell the supervisor the coming restart is intentional, not a crash.
 date +%s > "$D/.restart-requested" 2>/dev/null || echo 0 > "$D/.restart-requested"

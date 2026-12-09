@@ -52,6 +52,7 @@ HB_TIMEOUT=45		# stale heartbeat seconds before a hang is assumed
 RESTART_GRACE=60	# a written restart request covers this many seconds
 STABLE=75		# healthy seconds after which the restart count is cleared
 MAX_EXITS=3		# unexpected restarts tolerated before falling back
+HEALTH_WINDOW=75	# seconds after a (re)start for the shell to heartbeat
 POLL=3			# poll interval while supervising
 
 log() {
@@ -274,6 +275,7 @@ handle_requests() {
 monitor() {
 	last=
 	stable_since=
+	health_floor=$(date +%s)
 	while :; do
 		handle_requests
 		if [ -e "$DISABLE" ] || [ -e "$HOLD" ]; then
@@ -304,16 +306,25 @@ monitor() {
 					fi
 				fi
 				stable_since=$now
+				health_floor=$now
 			fi
 			if [ -z "$last" ]; then
 				stable_since=$now
+				health_floor=$now
 			fi
 			last=$pid
 
-			# A live process with a stale heartbeat is a hung main thread.
+			# Only trust a heartbeat written after this monitor/recent restart.
+			# The previous shell session's marker must not fail the new one.
 			alive=$(alive_epoch)
-			if [ "$alive" -gt 0 ] && [ "$((now - alive))" -gt "$HB_TIMEOUT" ]; then
-				log "shell heartbeat stale by $((now - alive))s (pid $pid); assuming a hang"
+			if [ "$alive" -gt 0 ] && [ "$alive" -ge "$((health_floor - 5))" ]; then
+				if [ "$((now - alive))" -gt "$HB_TIMEOUT" ]; then
+					log "shell heartbeat stale by $((now - alive))s (pid $pid); assuming a hang"
+					fail_safe
+					return 0
+				fi
+			elif [ "$((now - health_floor))" -gt "$HEALTH_WINDOW" ]; then
+				log "shell produced no heartbeat within ${HEALTH_WINDOW}s of (re)start"
 				fail_safe
 				return 0
 			fi
