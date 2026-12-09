@@ -26,8 +26,9 @@ make release-check
 ```
 
 This runs the build, verifies the app/dylib layout, extracts both debs, checks
-that the app binary in the shell package is the same compiled code as the app
-package, and prints SHA-256 hashes.
+that both packages carry the same `CTBuildID`, compares the app binary's
+`__TEXT` in both packages, and prints SHA-256 hashes. It also refuses to run on
+a dirty working tree and refuses mismatched package versions.
 
 If it reports a `__TEXT` mismatch, the shell package was built from an older
 `build/ClassicTouch.app`. Rebuild both; do not ship it.

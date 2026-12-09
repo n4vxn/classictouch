@@ -12,8 +12,11 @@ product.
 
 ## The shared-source rule
 
-**Every change must be built for both packages and tested in both modes before
-it is considered done.**
+**Every change must be built for both packages before it is considered done.**
+Shared UI/media/input/settings changes need a full test in both modes. A
+mode-specific change (for example, only the overlay hook or only the shell
+supervisor) needs a full test of the affected mode plus a boot/UI/exit smoke
+test of the other.
 
 Do not:
 

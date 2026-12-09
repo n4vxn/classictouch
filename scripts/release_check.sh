@@ -6,11 +6,21 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ROOT="$(pwd)"
-APP_DEB="$ROOT/build/com.n4vxn.classictouch_1.0_iphoneos-arm.deb"
-SHELL_DEB="$ROOT/build/com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/classictouch-release.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 fail() { echo "error: $*" >&2; exit 1; }
+
+APP_VERSION=$(sed -n 's/^VERSION="\(.*\)"/\1/p' scripts/package_v1.sh | sed -n '1p')
+SHELL_VERSION=$(sed -n 's/^VERSION="\(.*\)"/\1/p' scripts/package_shell.sh | sed -n '1p')
+[ -n "$APP_VERSION" ] || fail "could not read app VERSION"
+[ -n "$SHELL_VERSION" ] || fail "could not read shell VERSION"
+[ "$APP_VERSION" = "$SHELL_VERSION" ] || fail "source versions differ: app $APP_VERSION, shell $SHELL_VERSION"
+APP_DEB="$ROOT/build/com.n4vxn.classictouch_${APP_VERSION}_iphoneos-arm.deb"
+SHELL_DEB="$ROOT/build/com.n4vxn.classictouch.shell_${SHELL_VERSION}_iphoneos-arm.deb"
+
+if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+    fail "working tree is dirty; commit the release source first"
+fi
 
 echo "== build =="
 ./scripts/build_v1.sh
@@ -55,6 +65,14 @@ for p in \
     "usr/libexec/classictouch-shell-supervisor"; do
     [ -e "$TMP/shell/$p" ] || fail "shell package missing $p"
 done
+
+echo "== build id =="
+app_build_id=$(cat "$TMP/app/Applications/ClassicTouch.app/CTBuildID" 2>/dev/null || true)
+shell_build_id=$(cat "$TMP/shell/Applications/ClassicTouchShell.app/CTBuildID" 2>/dev/null || true)
+[ -n "$app_build_id" ] || fail "app package has no CTBuildID"
+[ -n "$shell_build_id" ] || fail "shell package has no CTBuildID"
+[ "$app_build_id" = "$shell_build_id" ] || fail "build ID mismatch: app $app_build_id, shell $shell_build_id"
+echo "  $app_build_id"
 
 echo "== shared compiled code =="
 APP_BIN="$TMP/app/Applications/ClassicTouch.app/ClassicTouch"

@@ -150,6 +150,16 @@ else
   echo "note: ldid not found; binaries are unsigned."
 fi
 
+# A build ID is copied along with the app into ClassicTouchShell.app. The
+# release checker compares it in both packages so a stale shell build cannot be
+# shipped next to a new app build.
+BUILD_ID="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)-$(date -u +%Y%m%dT%H%M%SZ)"
+if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+  BUILD_ID="$BUILD_ID-dirty"
+fi
+printf '%s\n' "$BUILD_ID" > "$APP/CTBuildID"
+echo "== build id: $BUILD_ID"
+
 echo "== done"
 file "$APP/ClassicTouch" "$BUILD/ClassicTouchSB.dylib"
 lipo -info "$APP/ClassicTouch"
