@@ -12,8 +12,8 @@ packages are built from the same commit and both are tested.
 ## 1. Freeze the source
 
 - [ ] `git status` is clean, or the release commit is recorded.
-- [ ] Both package versions are the same in `scripts/package_v1.sh` and
-      `scripts/package_shell.sh`.
+- [ ] The root `VERSION` file is the version being released. Both packaging
+      scripts read it, and `make release-check` verifies both packages match it.
 - [ ] Docs and the [device support matrix](DEVICE-SUPPORT.md) reflect the
       release.
 

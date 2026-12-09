@@ -11,7 +11,7 @@ RETURN_APP="build/ClassicTouchReturn.app"
 
 ROOT="build/shell-deb-root"
 DEB="build"
-VERSION="1.0"
+VERSION="$(cat VERSION)"
 PKG="com.n4vxn.classictouch.shell"
 rm -rf "$ROOT" work/shell-deb
 mkdir -p "$ROOT/Applications" "$ROOT/Library/ClassicTouch" \

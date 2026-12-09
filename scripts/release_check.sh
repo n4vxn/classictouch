@@ -10,13 +10,10 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/classictouch-release.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 fail() { echo "error: $*" >&2; exit 1; }
 
-APP_VERSION=$(sed -n 's/^VERSION="\(.*\)"/\1/p' scripts/package_v1.sh | sed -n '1p')
-SHELL_VERSION=$(sed -n 's/^VERSION="\(.*\)"/\1/p' scripts/package_shell.sh | sed -n '1p')
-[ -n "$APP_VERSION" ] || fail "could not read app VERSION"
-[ -n "$SHELL_VERSION" ] || fail "could not read shell VERSION"
-[ "$APP_VERSION" = "$SHELL_VERSION" ] || fail "source versions differ: app $APP_VERSION, shell $SHELL_VERSION"
-APP_DEB="$ROOT/build/com.n4vxn.classictouch_${APP_VERSION}_iphoneos-arm.deb"
-SHELL_DEB="$ROOT/build/com.n4vxn.classictouch.shell_${SHELL_VERSION}_iphoneos-arm.deb"
+VERSION=$(cat VERSION 2>/dev/null || true)
+[ -n "$VERSION" ] || fail "could not read VERSION"
+APP_DEB="$ROOT/build/com.n4vxn.classictouch_${VERSION}_iphoneos-arm.deb"
+SHELL_DEB="$ROOT/build/com.n4vxn.classictouch.shell_${VERSION}_iphoneos-arm.deb"
 
 if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
     fail "working tree is dirty; commit the release source first"
@@ -46,7 +43,8 @@ app_ver=$(sed -n 's/^Version: //p' "$TMP/app/control" | sed -n '1p')
 shell_ver=$(sed -n 's/^Version: //p' "$TMP/shell/control" | sed -n '1p')
 [ "$app_name" = "com.n4vxn.classictouch" ] || fail "unexpected app package: $app_name"
 [ "$shell_name" = "com.n4vxn.classictouch.shell" ] || fail "unexpected shell package: $shell_name"
-[ "$app_ver" = "$shell_ver" ] || fail "version mismatch: app $app_ver, shell $shell_ver"
+[ "$app_ver" = "$VERSION" ] || fail "app package version $app_ver != VERSION $VERSION"
+[ "$shell_ver" = "$VERSION" ] || fail "shell package version $shell_ver != VERSION $VERSION"
 echo "  $app_name $app_ver"
 echo "  $shell_name $shell_ver"
 

@@ -10,7 +10,7 @@ DYLIB="build/ClassicTouchSB.dylib"
 
 ROOT="build/deb-root"
 DEB="build"
-VERSION="1.0"
+VERSION="$(cat VERSION)"
 PKG="com.n4vxn.classictouch"
 rm -rf "$ROOT" work/deb
 mkdir -p "$ROOT/Applications" "$ROOT/Library/MobileSubstrate/DynamicLibraries" \
