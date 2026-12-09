@@ -14,21 +14,21 @@ Run it safely as a standalone app/overlay, or install **ClassicTouch Shell** to 
 
 ### ClassicTouch (App + Overlay `.deb`)
 - **Tested on real hardware:** `iPod touch 1G` (`iPod1,1`) on **iPhone OS 3.1.3** (jailbroken, MobileSubstrate installed).
-- **Experimental (built for, not yet hardware-tested):** Jailbroken 32-bit rootful iPods on **`iOS 3.1 – 6.1.6`** (`armv6` / `armv7`, `iPod touch 2G – 5G`) with MobileSubstrate.
+- **Experimental (built for, not yet tested on hardware):** Jailbroken 32-bit rootful iPods on **`iOS 3.1 – 6.1.6`** (`armv6` / `armv7`, `iPod touch 2G – 5G`) with MobileSubstrate.
 - **Not supported:** Non-jailbroken devices, `iOS 1.x – 3.0`, `iOS 7+`, `arm64`, or rootless jailbreaks.
 
 ### ClassicTouch Shell (`.deb`)
 - **Tested on real hardware:** **`iPod touch 1G` (`iPod1,1`) on `iPhone OS 3.1.3` only.**
-- **Experimental / Incomplete:** Other `iOS 3.x` / `4–6` targets are **not** ready yet (`IPCShellHost6` is still a stub; `classictouch-shell-enable` blocks other targets unless passed `--force` for testing).
+- **Experimental / Not ready:** Other iOS versions (`iOS 4–6`, where `IPCShellHost6` is still a stub) and other devices are untested (`classictouch-shell-enable` blocks other targets unless `--force` is passed for testing).
 - **Not supported:** Non-jailbroken devices, `iOS 1.x – 3.0`, `iOS 7+`, `arm64`, or rootless jailbreaks.
 
 ## Quick start (Install)
 
-Download the `.deb` from the **[Releases](https://github.com/n4vxn/classictouch/releases)** page (or build from source below).
+Download the `.deb` you want from the **[Releases](https://github.com/n4vxn/classictouch/releases)** page (or build from source below).
 
-> **Requirements:** Jailbroken device with **OpenSSH** (for SSH install) or **iFile** (for on-device install). **ClassicTouch (overlay)** also requires **MobileSubstrate** from Cydia. Do not enable the overlay and Shell at the same time.
+> **Requirements:** Jailbroken device with **OpenSSH** (for SSH install) or **iFile** (for on-device install). **ClassicTouch (App + Overlay)** also requires **MobileSubstrate** from Cydia. Do not enable the overlay and Shell at the same time.
 
-### Option A: ClassicTouch (Recommended for most users)
+### ClassicTouch (App + Overlay)
 Install `com.n4vxn.classictouch_1.0_iphoneos-arm.deb`:
 
 - **On-device (iFile):** Tap the `.deb` in **iFile → Installer**, then respring.
@@ -38,20 +38,20 @@ Install `com.n4vxn.classictouch_1.0_iphoneos-arm.deb`:
   ssh root@<device-ip> "dpkg -i /tmp/com.n4vxn.classictouch_1.0_iphoneos-arm.deb && killall SpringBoard"
   ```
 
-To exit back to stock iOS: open **Settings → Exit to SpringBoard** inside ClassicTouch.
+To switch the overlay off and return to stock SpringBoard: open **Settings → Exit to SpringBoard** inside ClassicTouch.
 
-### Option B: ClassicTouch Shell (`iPod touch 1G / 3.1.3` only)
+### ClassicTouch Shell (Replaces SpringBoard)
 1. Install `com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb` via iFile or SSH:
    ```sh
    scp com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb root@<device-ip>:/tmp/
    ssh root@<device-ip> "dpkg -i /tmp/com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb"
    ```
-   *(Installs disabled by default so stock SpringBoard keeps running until you activate it.)*
+   *(Installs disabled by default so stock SpringBoard stays active until you enable it.)*
 2. Activate over SSH:
    ```sh
    ssh root@<device-ip> /usr/libexec/classictouch-shell-enable
    ```
-3. **Switch back without SSH:** Open **Settings → Exit to Stock iOS** inside ClassicTouch. To return to the shell later, open ClassicTouch (or **ClassicTouch Return**) and choose **Settings → Return to Shell**.
+3. **Switch back without SSH:** in ClassicTouch Shell, open **Settings → Exit to Stock iOS**. This restores stock SpringBoard and the stock apps. To return to the shell later, open **ClassicTouch Return** and tap **Return to Shell** (or, if the full app is installed, open **ClassicTouch → Settings → Return to Shell**).
 
 ## Useful commands (Shell)
 ```sh
@@ -67,7 +67,7 @@ dpkg -r com.n4vxn.classictouch
 dpkg -r com.n4vxn.classictouch.shell
 ```
 
-## Build from source (optional)
+## Build from source
 Requires macOS with the **iPhone OS 3.1.3 SDK** at `work/sdk/iPhoneOS3.1.3.sdk` (or `IPC_SDK`), `clang`, and `ldid`:
 
 ```sh
