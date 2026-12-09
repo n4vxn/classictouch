@@ -252,13 +252,13 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
         NSInteger next = (NSInteger)IPCClamp(_coverFlowIndex + delta, 0, (NSInteger)[_coverFlowItems count] - 1);
         if (next == _coverFlowIndex) {
             [[IPCFeedback shared] playBoundaryBump];
-            [self setNeedsDisplay];
             return;
         }
         _coverFlowIndex = next;
         [_cfView stepBy:delta fast:NO];
         _coverFlowIndex = [_cfView selectedIndex];
-        [self setNeedsDisplay];
+        // Cover Flow is a CALayer subview and animates itself. Repainting the
+        // full 320x480 canvas here drops frames on armv6.
         return;
     }
     [self setSelection:(_screen ? _screen.selectedIndex : 0) + delta];
@@ -461,12 +461,12 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
     [_cfView stepBy:steps fast:fast];
     _coverFlowIndex = [_cfView selectedIndex];
     if (_coverFlowIndex == old) [[IPCFeedback shared] playBoundaryBump];
-    [self setNeedsDisplay];
 }
 
 - (void)coverFlowView:(IPCCoverFlowView *)view centeredOnIndex:(NSInteger)index {
+    // The cover flow view updates its own labels/layers. Only the index is
+    // needed by persistence and the album-open path; do not redraw the parent.
     _coverFlowIndex = index;
-    [self setNeedsDisplay];
 }
 
 - (void)setCoverFlowItems:(NSArray *)items index:(NSInteger)index {

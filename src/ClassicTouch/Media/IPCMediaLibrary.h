@@ -13,7 +13,7 @@
 + (NSArray *)playlists;
 + (NSArray *)group:(NSArray *)songs by:(NSString *)key;
 + (NSURL *)fileURLForMediaItem:(id)item;
-// Decodes embedded ID3/APIC artwork. Must be called on the main thread: UIKit
-// image decoding from SpringBoard's background scan can deadlock.
+// Decodes embedded ID3/APIC artwork with ImageIO. Safe on background queues
+// (Cover Flow decodes covers off the main thread).
 + (UIImage *)artworkForFileAtPath:(NSString *)path;
 @end

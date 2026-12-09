@@ -12,10 +12,22 @@ UIImage *IPCDownscaleImage(UIImage *src, CGFloat maxDim) {
     CGFloat f = maxDim / m;
     CGSize t = CGSizeMake(floorf(s.width * f), floorf(s.height * f));
     if (t.width < 1.0f || t.height < 1.0f) return nil;
-    UIGraphicsBeginImageContext(t);
-    [src drawInRect:CGRectMake(0.0f, 0.0f, t.width, t.height)];
-    UIImage *out = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
+
+    // CoreGraphics instead of UIGraphics: Cover Flow's decode queue is a
+    // background thread and UIKit context creation is not safe there.
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)t.width, (size_t)t.height,
+        8, (size_t)t.width * 4, cs,
+        kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(cs);
+    if (!ctx) return nil;
+    CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
+    CGContextDrawImage(ctx, CGRectMake(0.0f, 0.0f, t.width, t.height), src.CGImage);
+    CGImageRef scaled = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    if (!scaled) return nil;
+    UIImage *out = [UIImage imageWithCGImage:scaled];
+    CGImageRelease(scaled);
     return out;
 }
 

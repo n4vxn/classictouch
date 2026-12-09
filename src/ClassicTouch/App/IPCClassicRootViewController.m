@@ -540,9 +540,9 @@
                               duration:[_audio duration]
                             queueIndex:[_audio queueIndex]
                              queueCount:[_audio queueCount]];
-    // When Now Playing is open its persistent layers update themselves; do not
-    // re-rasterize the whole Classic canvas every 0.5 s.
-    if (!_viewport.nowPlaying) [_viewport setNeedsDisplay];
+    // Now Playing and Cover Flow update their own layers. Re-rasterizing the
+    // whole Classic canvas from the 0.5 s timer makes Cover Flow stutter.
+    if (!_viewport.nowPlaying && !_viewport.coverFlow) [_viewport setNeedsDisplay];
 }
 
 - (void)refreshPreview {

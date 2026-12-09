@@ -4,6 +4,18 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import <AudioToolbox/AudioToolbox.h>
 
+// ImageIO is a private framework on iPhone OS 3.1.3 and its headers are not in
+// the SDK. These are the two functions/keys used for background-safe decoding.
+typedef struct __CGImageSource *CGImageSourceRef;
+extern CGImageSourceRef CGImageSourceCreateWithData(CFDataRef data,
+                                                    CFDictionaryRef options);
+extern CGImageRef CGImageSourceCreateThumbnailAtIndex(CGImageSourceRef source,
+                                                      size_t index,
+                                                      CFDictionaryRef options);
+extern const CFStringRef kCGImageSourceCreateThumbnailFromImageAlways;
+extern const CFStringRef kCGImageSourceThumbnailMaxPixelSize;
+extern const CFStringRef kCGImageSourceCreateThumbnailWithTransform;
+
 @interface IPCMediaLibrary (Private)
 + (NSArray *)songsFromFiles;
 + (NSData *)artworkDataForFileAtPath:(NSString *)path;
@@ -81,7 +93,22 @@ static unsigned int IPCID3BE32(const unsigned char *p) {
 + (UIImage *)artworkForFileAtPath:(NSString *)path {
     NSData *imgData = [self artworkDataForFileAtPath:path];
     if (!imgData) return nil;
-    return [UIImage imageWithData:imgData];
+
+    // ImageIO is safe from Cover Flow's background decode queue; UIImage's
+    // lazy data decode is not.
+    CGImageSourceRef source = CGImageSourceCreateWithData((CFDataRef)imgData, NULL);
+    if (!source) return nil;
+    NSDictionary *opts = [NSDictionary dictionaryWithObjectsAndKeys:
+        (id)kCFBooleanTrue, (id)kCGImageSourceCreateThumbnailFromImageAlways,
+        [NSNumber numberWithInt:640], (id)kCGImageSourceThumbnailMaxPixelSize,
+        (id)kCFBooleanTrue, (id)kCGImageSourceCreateThumbnailWithTransform,
+        nil];
+    CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(source, 0, (CFDictionaryRef)opts);
+    CFRelease(source);
+    if (!cg) return nil;
+    UIImage *img = [UIImage imageWithCGImage:cg];
+    CGImageRelease(cg);
+    return img;
 }
 
 static id IPCValue(id obj, NSString *key) {

@@ -81,7 +81,8 @@ for ARCH in $ARCHS; do
   clang -target "$ARCH-apple-darwin9" -isysroot "$SDK" -miphoneos-version-min=3.1.3 \
     -o "$BUILD/ClassicTouch-$ARCH" "${APP_OBJS[@]}" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
-    -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -framework IOKit -lSystem
+    -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -framework IOKit \
+    -F"$SDK/System/Library/PrivateFrameworks" -framework ImageIO -lSystem
 
   o="$ARCH_OBJ/IPCTweak.o"
   clang "${CFLAGS[@]}" -c "$SRC/App/IPCTweak.m" -o "$o"
@@ -90,7 +91,8 @@ for ARCH in $ARCHS; do
     -Wl,-undefined,dynamic_lookup \
     -o "$BUILD/ClassicTouchSB-$ARCH.dylib" "${OBJS[@]}" "$o" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
-    -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -framework IOKit -lSystem
+    -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -framework IOKit \
+    -F"$SDK/System/Library/PrivateFrameworks" -framework ImageIO -lSystem
 done
 
 APP_SLICES=()
