@@ -533,9 +533,12 @@
     _batteryTick++;
     if (_batteryTick % 10 == 0) {
         [_viewport refreshBattery];
-        [_audio savePlaybackState];
+        if (_viewport.playing) [_audio savePlaybackState];
     }
-    [self refreshFromAudio];
+    // Do not touch AVAudioPlayer on the UI thread while paused/idle. USB and
+    // charger route changes can stall the audio server, and querying it from
+    // this 0.5 s timer used to hang SpringBoard until the watchdog reset.
+    if (_viewport.playing) [self refreshFromAudio];
     IPCLog(@"tick end");
 }
 
