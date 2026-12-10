@@ -146,9 +146,20 @@ shell holds the same power assertion stock SpringBoard uses.
 
 SpringBoard holds a `NoIdleSleepAssertion` (strings `NoIdleSleepAssertion`,
 `prevent sleep timer fired, taking power assertion`, `_holdPowerAssertion:`).
-The shell creates one with `IOPMAssertionCreateWithName` and keeps it for its
-lifetime. Without it, iOS can suspend the shell underneath the blanked display;
-the main-thread heartbeat stops and the supervisor fails safe.
+The shell creates one with `IOPMAssertionCreateWithName` and keeps it while the
+UI is awake or audio is active. Once the panel is blank, the audio session is
+inactive and the device is unplugged, the assertion is released so iOS can
+enter idle sleep; `IPCStandbyDidBlankNotification` drives that decision and
+`UIDeviceBatteryStateDidChangeNotification` re-evaluates it on charger changes.
+`setIdleTimerDisabled:` follows the same state, and UIKit's `lockDevice:` is
+ignored while the panel is already blank so auto-lock cannot self-wake.
+
+Before releasing the assertion the app writes `sleeping` in the state
+directory. The supervisor treats a short stale-heartbeat interval after that
+marker as a legitimate suspend, but still fails safe if the shell does not
+heartbeat within the wake grace. This keeps fail-safe coverage while allowing
+the largest idle power saving. Sleep/wake and the WDT risk must be re-tested
+on hardware for any change to this policy.
 
 ## Media library on the 3.x shell
 

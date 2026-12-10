@@ -149,6 +149,13 @@ brightness-0 request while awake, so blanking also adds an opaque black view
 over the key window; wake removes it. Any touch/menu/lock/volume press resets
 the timer; a touch on a blanked screen only wakes it and is swallowed.
 
+Blank and wake post `IPCStandbyDidBlankNotification` /
+`IPCStandbyDidWakeNotification`. Observers stop the 0.5 s tick, album-art pan
+cycle and Now Playing marquee while blanked, and release the
+`NoIdleSleepAssertion` when nothing is playing and the device is unplugged so
+the kernel can idle-sleep. `sleeping` is written first so the supervisor does
+not interpret the suspended shell as a hang.
+
 ## UI / navigation
 
 `IPCClassicRootViewController` owns the navigation stack and user actions. It
@@ -190,7 +197,8 @@ Control files live in `/var/mobile/Library/ClassicTouch` (owned by mobile):
 | `shell.hold` | install, classictouch-shell-disable | shell opt-in gate |
 | `shell-crashes` | app startup | consecutive unhealthy starts (3 = disable) |
 | `shell-healthy` | app at +10 s | UI reached the run loop |
-| `shell-heartbeat` | app every 5 s | main-thread liveness |
+| `shell-heartbeat` | app every 20 s | main-thread liveness |
+| `sleeping` | app before releasing the idle-sleep assertion | intentional suspend marker |
 | `shell-exits` | supervisor | unexpected PID changes |
 | `.restart-requested` | enable/disable/install/Restart Shell | restart is intentional |
 | `request-stock` | Exit to Stock iOS | supervisor restores stock apps + the real stock job |
