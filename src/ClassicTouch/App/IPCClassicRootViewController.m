@@ -151,6 +151,7 @@
     (void)note;
     _viewport.suspended = NO;
     [self startTickTimer];
+    [_viewport refreshBattery];
     [self refreshFromAudio];
 }
 

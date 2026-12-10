@@ -498,7 +498,8 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
     _batteryLevel = level;
     _charging = charging;
     [_batteryView setBatteryLevel:_batteryLevel charging:_charging];
-    [self setNeedsDisplay];
+    // While blanked the whole canvas is covered; do not force a redraw.
+    if (!_suspended) [self setNeedsDisplay];
     IPCLog([NSString stringWithFormat:@"battery: refresh end state=%d level=%.2f",
             (int)[d batteryState], [d batteryLevel]]);
 }

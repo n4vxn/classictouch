@@ -54,6 +54,12 @@
                                              selector:@selector(audioStateDidChange:)
                                                  name:IPCAudioStateDidChangeNotification
                                                object:nil];
+    // Unplugging while already blanked must re-evaluate sleep: the original
+    // blank decision saw "charging" and kept the idle assertion.
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(powerStateDidChange:)
+                                                 name:UIDeviceBatteryStateDidChangeNotification
+                                               object:nil];
     [self setBrightness:[[IPCSettings shared] brightness]];
 
     _running = YES;
@@ -234,6 +240,21 @@
     id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
     if (power) [power setIdleSleepAllowed:NO];
     [IPCShellRecovery noteAwake];
+}
+
+- (void)powerStateDidChange:(NSNotification *)note {
+    (void)note;
+    id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
+    if (!_standby || !power) return;
+    if ([_standby isScreenOn]) {
+        [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                                 selector:@selector(applyIdleSleepIfAllowed)
+                                                   object:nil];
+        [power setIdleSleepAllowed:NO];
+        [IPCShellRecovery noteAwake];
+    } else {
+        [self scheduleIdleSleepCheck];
+    }
 }
 
 - (void)audioStateDidChange:(NSNotification *)note {
