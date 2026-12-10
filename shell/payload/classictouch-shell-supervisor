@@ -152,6 +152,17 @@ fail_safe() {
 	echo 1 > "$DISABLE" 2>/dev/null || true
 	sync
 	log "FAIL-SAFE: shell disabled"
+	# Stock SpringBoard is about to return; let the overlay load again if it is
+	# installed, so the device lands in the app+overlay UI rather than a bare
+	# home screen after the fallback restart.
+	OVERLAY=/Library/MobileSubstrate/DynamicLibraries
+	if [ -e "$OVERLAY/ClassicTouchSB.plist.off" ] && [ ! -e "$OVERLAY/ClassicTouchSB.plist" ]; then
+		mv "$OVERLAY/ClassicTouchSB.plist.off" "$OVERLAY/ClassicTouchSB.plist" 2>/dev/null || true
+		log "FAIL-SAFE: re-enabled the stock SpringBoard overlay"
+	fi
+	if [ -e "$OVERLAY/ClassicTouchSB.dylib.off" ] && [ ! -e "$OVERLAY/ClassicTouchSB.dylib" ]; then
+		mv "$OVERLAY/ClassicTouchSB.dylib.off" "$OVERLAY/ClassicTouchSB.dylib" 2>/dev/null || true
+	fi
 	if [ -x /Library/ClassicTouch/restore-apps-static.sh ]; then
 		log "FAIL-SAFE: restoring stock apps"
 		/bin/sh /Library/ClassicTouch/restore-apps-static.sh >> "$LOG" 2>&1 ||

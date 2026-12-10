@@ -14,6 +14,8 @@ packages are built from the same commit and both are tested.
 - [ ] `git status` is clean, or the release commit is recorded.
 - [ ] The root `VERSION` file is the version being released. Both packaging
       scripts read it, and `make release-check` verifies both packages match it.
+      It must be **greater** than the last published version: apt/dpkg compare
+      `Version`, so rebuilding the same number is not an upgrade for users.
 - [ ] Docs and the [device support matrix](DEVICE-SUPPORT.md) reflect the
       release.
 
@@ -38,13 +40,19 @@ If it reports a `__TEXT` mismatch, the shell package was built from an older
 Use the SSH flow from [INSTALL-APP.md](INSTALL-APP.md), not a shortcut.
 
 - [ ] Remove shell and app packages; confirm stock SpringBoard and stock apps.
-- [ ] Install `com.n4vxn.classictouch_1.0_iphoneos-arm.deb`.
+- [ ] Install `com.n4vxn.classictouch_<version>_iphoneos-arm.deb`.
 - [ ] Respring. Confirm the overlay appears and the log shows the library
       loaded (songs/artists/albums).
 - [ ] Scroll Cover Flow and confirm it is smooth (no stutter when moving).
 - [ ] Open albums, Now Playing, cover art; check playback.
 - [ ] Check wheel/touch, SELECT, MENU, Home.
 - [ ] Settings → Exit to SpringBoard returns to stock SpringBoard.
+- [ ] If a previous release is available: install it first, customise a
+      setting (or edit the prefs plist), then upgrade to this build with
+      `dpkg -i`. Confirm the version in `dpkg -s` advanced and the setting was
+      **not** reset.
+- [ ] Confirm the overlay is enabled when the shell is absent/inactive and
+      `.off` while the shell is active.
 - [ ] Uninstall the app package and confirm stock SpringBoard remains.
 
 ## 4. Clean test: ClassicTouch Shell
@@ -52,11 +60,16 @@ Use the SSH flow from [INSTALL-APP.md](INSTALL-APP.md), not a shortcut.
 Use the SSH flow from [INSTALL-SHELL.md](INSTALL-SHELL.md).
 
 - [ ] Remove the app package; confirm stock SpringBoard and stock apps.
-- [ ] Install `com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb`.
+- [ ] Install `com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb`.
 - [ ] Confirm it installs **disabled** (`shell hold` present, stock UI still
       running, lean app set).
 - [ ] Run `/usr/libexec/classictouch-shell-enable`; wait for
       `shell-healthy`/`shell-heartbeat`.
+- [ ] Upgrade test: with the shell active, `dpkg -i` a newer build and confirm
+      it auto-restarts in shell mode (`shell hold: absent`, healthy heartbeat,
+      `dpkg -s` shows the new version) and settings persist.
+- [ ] Upgrade test: switch to stock, upgrade again, and confirm it stays on
+      stock (`shell hold: present`) instead of silently reactivating.
 - [ ] Confirm the log shows the library loaded.
 - [ ] Scroll Cover Flow and confirm it is smooth.
 - [ ] Power short-press: panel goes completely dark; power again wakes it.
@@ -92,7 +105,8 @@ stale package next to a new one.
 
 ## 7. Versioning
 
-- Bump both package versions together.
+- Increase `VERSION` for every published build; both packages read it.
+- Bump both package versions together (they are always the same).
 - Tag the commit that `make release-check` was run from.
 - Attach both `.deb` files (and hashes) to the release.
 - Update the README/device support matrix if the supported targets changed.

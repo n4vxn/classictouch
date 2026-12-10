@@ -41,6 +41,30 @@ fi
 
 mkdir -p "$D"
 
+# The overlay dylib must never be injected into the shell process, which uses
+# the com.apple.springboard bundle id. Keep it enabled only when stock
+# SpringBoard is the process that will load it.
+OVERLAY=/Library/MobileSubstrate/DynamicLibraries
+overlay_off() {
+	if [ -e "$OVERLAY/ClassicTouchSB.plist" ]; then
+		mv "$OVERLAY/ClassicTouchSB.plist" "$OVERLAY/ClassicTouchSB.plist.off" 2>/dev/null || true
+	fi
+	if [ -e "$OVERLAY/ClassicTouchSB.dylib" ]; then
+		mv "$OVERLAY/ClassicTouchSB.dylib" "$OVERLAY/ClassicTouchSB.dylib.off" 2>/dev/null || true
+	fi
+}
+overlay_on() {
+	if [ -e "$OVERLAY/ClassicTouchSB.plist.off" ] && [ ! -e "$OVERLAY/ClassicTouchSB.plist" ]; then
+		mv "$OVERLAY/ClassicTouchSB.plist.off" "$OVERLAY/ClassicTouchSB.plist" 2>/dev/null || true
+	fi
+	if [ -e "$OVERLAY/ClassicTouchSB.dylib.off" ] && [ ! -e "$OVERLAY/ClassicTouchSB.dylib" ]; then
+		mv "$OVERLAY/ClassicTouchSB.dylib.off" "$OVERLAY/ClassicTouchSB.dylib" 2>/dev/null || true
+	fi
+}
+
+# The shell is about to take over the com.apple.springboard bundle id.
+overlay_off()
+
 # A fail-safe restores the real stock job. Put the shell job back so the
 # supervisor (and launchd) can start the launcher again, keeping the stock job
 # saved for the next fallback.

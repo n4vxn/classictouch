@@ -207,14 +207,17 @@ apps back from `/Library/ClassicTouchBackup`.
 Install the new `.deb` over the old one:
 
 ```sh
-dpkg -i /tmp/com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb
+dpkg -i /tmp/com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb
 ```
 
-The package sets the hold flag again, so after an update you must run:
+Upgrades are mode-preserving: if the shell was active it restarts into the new
+build automatically, and if the device was deliberately on stock it stays on
+stock. The package detects the upgrade from the version dpkg passes to
+`postinst`; it only writes the hold flag on a first install. No manual
+`classictouch-shell-enable` is required after a normal update.
 
-```sh
-/usr/libexec/classictouch-shell-enable
-```
+Upgrade is also settings-safe: `com.n4vxn.classictouch.plist` is created from a
+template only when missing, so wheel/brightness/standby preferences persist.
 
 ## Uninstall
 
@@ -230,7 +233,7 @@ back manually first.
 
 | Problem | What to do |
 |---|---|
-| Device boots to stock after an update | Run `/usr/libexec/classictouch-shell-enable` again. |
+| Device boots to stock after an update | Should not happen; check `dpkg -s com.n4vxn.classictouch.shell` and `supervisor.log`. Run `classictouch-shell-enable` manually to recover. |
 | Shell never appears, stock returns | The supervisor failed safe. Check `supervisor.log`, fix the cause, remove `disable` and run `classictouch-shell-enable`. |
 | Shell is stuck on a black screen | SSH in and run `classictouch-shell-disable`; the supervisor will also fall back on its own. |
 | `classictouch-shell-enable` refuses | The device/firmware is outside the tested target. Use `--force` only for testing; the iOS 4–6 backend is not finished. |

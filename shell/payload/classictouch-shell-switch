@@ -15,6 +15,27 @@
 set -e
 
 D=/var/mobile/Library/ClassicTouch
+
+# The overlay dylib must never be injected into the shell process, which uses
+# the com.apple.springboard bundle id. Keep it enabled only when stock
+# SpringBoard is the process that will load it.
+OVERLAY=/Library/MobileSubstrate/DynamicLibraries
+overlay_off() {
+	if [ -e "$OVERLAY/ClassicTouchSB.plist" ]; then
+		mv "$OVERLAY/ClassicTouchSB.plist" "$OVERLAY/ClassicTouchSB.plist.off" 2>/dev/null || true
+	fi
+	if [ -e "$OVERLAY/ClassicTouchSB.dylib" ]; then
+		mv "$OVERLAY/ClassicTouchSB.dylib" "$OVERLAY/ClassicTouchSB.dylib.off" 2>/dev/null || true
+	fi
+}
+overlay_on() {
+	if [ -e "$OVERLAY/ClassicTouchSB.plist.off" ] && [ ! -e "$OVERLAY/ClassicTouchSB.plist" ]; then
+		mv "$OVERLAY/ClassicTouchSB.plist.off" "$OVERLAY/ClassicTouchSB.plist" 2>/dev/null || true
+	fi
+	if [ -e "$OVERLAY/ClassicTouchSB.dylib.off" ] && [ ! -e "$OVERLAY/ClassicTouchSB.dylib" ]; then
+		mv "$OVERLAY/ClassicTouchSB.dylib.off" "$OVERLAY/ClassicTouchSB.dylib" 2>/dev/null || true
+	fi
+}
 STOCK=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
 STOCK_BAK=/Library/ClassicTouch/SpringBoard.plist.stock
 RESTORE=/Library/ClassicTouch/restore-apps-static.sh
@@ -42,6 +63,8 @@ switch_stock() {
 	fi
 
 	mkdir -p "$D"
+	# Stock SpringBoard is about to run; allow the overlay to load there.
+	overlay_on
 	echo 1 > "$D/disable"
 	echo 1 > /Library/ClassicTouch/shell.hold
 	date +%s > "$D/.restart-requested" 2>/dev/null || true
@@ -80,6 +103,13 @@ show_status() {
 		echo "stock app backup: present"
 	else
 		echo "stock app backup: absent"
+	fi
+	if [ -e "$OVERLAY/ClassicTouchSB.plist" ]; then
+		echo "overlay: enabled"
+	elif [ -e "$OVERLAY/ClassicTouchSB.plist.off" ]; then
+		echo "overlay: disabled"
+	else
+		echo "overlay: not installed"
 	fi
 	launchctl list 2>/dev/null | grep com.apple.SpringBoard || true
 }

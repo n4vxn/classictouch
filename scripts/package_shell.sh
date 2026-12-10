@@ -87,17 +87,44 @@ cat > "$ROOT/DEBIAN/postinst" <<'EOF'
 set -e
 STOCK=/System/Library/LaunchDaemons/com.apple.SpringBoard.plist
 BACKUP=/Library/ClassicTouch/SpringBoard.plist.stock
-mkdir -p /Library/ClassicTouch /var/mobile/Library/ClassicTouch
-chown 501:501 /var/mobile/Library/ClassicTouch 2>/dev/null || true
-chmod 755 /var/mobile/Library/ClassicTouch
-# shell is opt-in: install leaves stock SpringBoard in charge until
-# /usr/libexec/classictouch-shell-enable is run over SSH.
-touch /Library/ClassicTouch/shell.hold
+D=/var/mobile/Library/ClassicTouch
+OVERLAY=/Library/MobileSubstrate/DynamicLibraries
+
+mkdir -p /Library/ClassicTouch "$D"
+chown 501:501 "$D" 2>/dev/null || true
+chmod 755 "$D"
+
+# dpkg passes the previously configured version as $2. An upgrade must
+# preserve the user's mode: an active shell stays active, and a device that
+# was deliberately switched to stock stays on stock.
+WAS_ACTIVE=0
+if [ -n "$2" ] && [ ! -e /Library/ClassicTouch/shell.hold ] &&
+   [ ! -e "$D/disable" ] &&
+   grep -q 'classictouch-shell' "$STOCK" 2>/dev/null; then
+  WAS_ACTIVE=1
+fi
+if [ "$WAS_ACTIVE" = 1 ]; then
+  rm -f /Library/ClassicTouch/shell.hold
+else
+  # Fresh install (or a deliberate stock mode): stay opt-in.
+  touch /Library/ClassicTouch/shell.hold
+fi
+
 # The stock SpringBoard recovery path still loads the wallpaper at boot.
 if [ -e /Library/ClassicTouchBackup/rootfs/Library/Wallpaper ]; then
   mv /Library/ClassicTouchBackup/rootfs/Library/Wallpaper /Library/
 fi
-[ -e "$BACKUP" ] || cp "$STOCK" "$BACKUP"
+
+# Save the real stock job once. Never save the shell job as "stock": if the
+# backup is lost while the shell is active, saving the current job would make
+# the fail-safe restore the shell instead of recovery.
+if [ ! -e "$BACKUP" ]; then
+  if grep -q 'classictouch-shell' "$STOCK" 2>/dev/null; then
+    echo "warning: $BACKUP is missing and the current job is the shell; not saving it as stock" >&2
+  else
+    cp "$STOCK" "$BACKUP"
+  fi
+fi
 cp /Library/ClassicTouch/SpringBoard-shell.plist "$STOCK"
 chmod 644 "$STOCK"
 chmod 755 /usr/libexec/classictouch-shell /usr/libexec/classictouch-shell-supervisor /usr/libexec/classictouch-shell-switch
@@ -110,25 +137,40 @@ if [ ! -e "$PREFS" ] && [ -e /Library/ClassicTouch/com.n4vxn.classictouch.defaul
 fi
 chown 501:501 "$PREFS" 2>/dev/null || true
 chmod 600 "$PREFS" 2>/dev/null || true
-# Avoid a second overlay UI when the safe ClassicTouch package is also present.
-# Disable both halves of the ClassicTouch overlay so MobileSubstrate cannot inject
-# it into the shell process (it caused duplicate ObjC classes and a freeze).
-if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist ]; then
-  mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist \
-     /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off
+
+# MobileSubstrate must inject the overlay exactly when stock SpringBoard owns
+# the com.apple.springboard bundle id, never into the shell process.
+disable_overlay() {
+  if [ -e "$OVERLAY/ClassicTouchSB.plist" ]; then
+    mv "$OVERLAY/ClassicTouchSB.plist" "$OVERLAY/ClassicTouchSB.plist.off" 2>/dev/null || true
+  fi
+  if [ -e "$OVERLAY/ClassicTouchSB.dylib" ]; then
+    mv "$OVERLAY/ClassicTouchSB.dylib" "$OVERLAY/ClassicTouchSB.dylib.off" 2>/dev/null || true
+  fi
+}
+enable_overlay() {
+  if [ -e "$OVERLAY/ClassicTouchSB.plist.off" ] && [ ! -e "$OVERLAY/ClassicTouchSB.plist" ]; then
+    mv "$OVERLAY/ClassicTouchSB.plist.off" "$OVERLAY/ClassicTouchSB.plist" 2>/dev/null || true
+  fi
+  if [ -e "$OVERLAY/ClassicTouchSB.dylib.off" ] && [ ! -e "$OVERLAY/ClassicTouchSB.dylib" ]; then
+    mv "$OVERLAY/ClassicTouchSB.dylib.off" "$OVERLAY/ClassicTouchSB.dylib" 2>/dev/null || true
+  fi
+}
+if [ "$WAS_ACTIVE" = 1 ]; then
+  disable_overlay
+else
+  enable_overlay
 fi
-if [ -e /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib ]; then
-  mv /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib \
-     /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off
-fi
+
 chmod 755 /Applications/ClassicTouchReturn.app/ClassicTouchReturn 2>/dev/null || true
-rm -f /var/mobile/Library/ClassicTouch/disable \
-      /var/mobile/Library/ClassicTouch/shell-crashes \
-      /var/mobile/Library/ClassicTouch/shell-exits \
-      /var/mobile/Library/ClassicTouch/shell-healthy \
-      /var/mobile/Library/ClassicTouch/shell-heartbeat
+rm -f "$D/shell-crashes" "$D/shell-exits" "$D/shell-healthy" "$D/shell-heartbeat"
+# Preserve a deliberate Exit-to-Stock/disable flag; only an active shell has
+# no reason to keep it.
+if [ "$WAS_ACTIVE" = 1 ]; then
+  rm -f "$D/disable"
+fi
 # The dpkg-triggered job reload is intentional; don't count it as a crash.
-date +%s > /var/mobile/Library/ClassicTouch/.restart-requested 2>/dev/null || true
+date +%s > "$D/.restart-requested" 2>/dev/null || true
 sh /Library/ClassicTouch/strip-apps-static.sh || true
 launchctl unload "$STOCK" 2>/dev/null || true
 launchctl load "$STOCK" 2>/dev/null || true
@@ -137,12 +179,16 @@ launchctl load "$STOCK" 2>/dev/null || true
 SUPERVISOR=/Library/LaunchDaemons/com.n4vxn.classictouch-shell-supervisor.plist
 launchctl unload "$SUPERVISOR" 2>/dev/null || true
 launchctl load "$SUPERVISOR" 2>/dev/null || true
-echo "ClassicTouch Shell installed. Stock SpringBoard remains at $BACKUP."
-echo ""
-echo "ClassicTouch Shell is installed but NOT active yet (safe default)."
-echo "Activate over SSH:  /usr/libexec/classictouch-shell-enable"
-echo "Return to stock:    /usr/libexec/classictouch-shell-disable"
-echo "Details:            /Library/ClassicTouch/README.txt"
+if [ "$WAS_ACTIVE" = 1 ]; then
+  echo "ClassicTouch Shell updated; active shell mode preserved."
+else
+  echo "ClassicTouch Shell installed. Stock SpringBoard remains at $BACKUP."
+  echo ""
+  echo "ClassicTouch Shell is installed but NOT active yet (safe default)."
+  echo "Activate over SSH:  /usr/libexec/classictouch-shell-enable"
+  echo "Return to stock:    /usr/libexec/classictouch-shell-disable"
+  echo "Details:            /Library/ClassicTouch/README.txt"
+fi
 exit 0
 EOF
 

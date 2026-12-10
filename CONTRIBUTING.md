@@ -23,7 +23,24 @@ Do not:
 - merge a UI/media/settings change after testing only the overlay;
 - release one `.deb` without the other;
 - bump one package version without the other;
+- publish two builds with the same `VERSION` (apt will not see an update);
 - ship a shell `.deb` built before the latest app change.
+
+## Upgrade-safe packaging
+
+Users install these with `dpkg -i` or an apt repo, so packaging must be
+idempotent and upgrade-aware:
+
+- Never ship a user-editable settings file as a package-owned file. Ship a
+  template and copy it only when absent; otherwise dpkg resets settings on
+  every upgrade.
+- `postinst` must detect an upgrade (dpkg passes the old version as `$2`) and
+  preserve the current mode instead of forcing stock or shell.
+- Package scripts must be re-runnable: repeated installs must not lose the
+  stock job backup or leave the overlay in the wrong state.
+- Keep the MobileSubstrate overlay disabled exactly while the shell owns the
+  `com.apple.springboard` bundle id. `classictouch-shell-enable`, `-disable`,
+  `-switch` and the supervisor fail-safe all maintain this invariant.
 
 The shell package is only as new as the `build/ClassicTouch.app` it was packaged
 from. Rebuilding only one package is how they drift out of sync.

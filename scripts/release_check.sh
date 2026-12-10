@@ -64,6 +64,26 @@ for p in \
     [ -e "$TMP/shell/$p" ] || fail "shell package missing $p"
 done
 
+echo "== upgrade safety =="
+# The live preferences file must never be package-owned: dpkg would overwrite
+# it on upgrade and reset the user's settings.
+if [ -e "$TMP/app/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist" ]; then
+    fail "app package ships the live preference file; upgrades would reset settings"
+fi
+[ -e "$TMP/app/Library/ClassicTouch/com.n4vxn.classictouch.app-default.plist" ] ||
+    fail "app package is missing the preference template"
+# Shell upgrades must preserve the active/stock mode instead of forcing stock.
+grep -q 'WAS_ACTIVE' "$TMP/shell/postinst" ||
+    fail "shell postinst is not upgrade-aware (missing WAS_ACTIVE)"
+# Overlay state must follow the active SpringBoard process on install/upgrade.
+grep -q 'shell_active' "$TMP/app/postinst" ||
+    fail "app postinst does not keep the overlay state in sync with shell mode"
+grep -q 'enable_overlay' "$TMP/shell/postinst" ||
+    fail "shell postinst does not restore the overlay when the shell is inactive"
+echo "  ok  live prefs not package-owned"
+echo "  ok  shell postinst preserves active mode"
+echo "  ok  overlay state follows the active shell mode"
+
 echo "== build id =="
 app_build_id=$(cat "$TMP/app/Applications/ClassicTouch.app/CTBuildID" 2>/dev/null || true)
 shell_build_id=$(cat "$TMP/shell/Applications/ClassicTouchShell.app/CTBuildID" 2>/dev/null || true)

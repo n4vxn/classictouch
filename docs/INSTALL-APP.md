@@ -86,14 +86,18 @@ If the overlay does not appear, see [Troubleshooting](#troubleshooting).
 Install the new `.deb` the same way and respring:
 
 ```sh
-dpkg -i /tmp/com.n4vxn.classictouch_1.0_iphoneos-arm.deb
+dpkg -i /tmp/com.n4vxn.classictouch_<version>_iphoneos-arm.deb
 killall SpringBoard
 ```
 
-The package ships a default preference plist, so an update rewrites
-`com.n4vxn.classictouch.plist`; back it up first if you customized settings.
-If the shell package is installed, the overlay is kept disabled after the
-update as well.
+Upgrades preserve both the live preference file and the current mode. The
+package ships only a defaults template and `postinst` copies it when no
+preferences exist yet, so customised settings survive every update.
+
+The overlay is enabled or left disabled automatically to match the active
+SpringBoard: while ClassicTouch Shell is running it stays `.off`, and when the
+shell is installed-but-inactive or absent it is restored. No manual file
+renaming is needed across updates.
 
 ## Uninstall
 
