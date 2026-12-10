@@ -16,6 +16,10 @@
 + (BOOL)recordStartup;
 + (void)recordHealthy;
 + (void)markCleanExit;
+// Mark the shell as intentionally asleep (display blank, no audio). The
+// supervisor ignores a stale heartbeat while this marker is current.
++ (void)noteSleeping;
++ (void)noteAwake;
 + (void)requestStockFallback;
 + (BOOL)recoveryRequested;
 + (void)startHeartbeat;

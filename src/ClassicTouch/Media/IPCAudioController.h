@@ -19,6 +19,7 @@
     BOOL _libraryReady;
     NSInteger _libraryRetryCount;
     BOOL _restoreAttempted;
+    BOOL _audioSessionActive;
     NSMutableDictionary *_itemsByPersistentID;
 }
 

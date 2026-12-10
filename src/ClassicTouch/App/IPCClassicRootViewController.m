@@ -14,6 +14,7 @@
 #import "IPCShellHost.h"
 #import "IPCMenuBuilder.h"
 #import "IPCBrightnessView.h"
+#import "IPCStandbyController.h"
 
 
 
@@ -103,33 +104,52 @@
                                              selector:@selector(batteryChanged:)
                                                  name:UIDeviceBatteryLevelDidChangeNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(standbyBlanked:)
+                                                 name:IPCStandbyDidBlankNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(standbyWoke:)
+                                                 name:IPCStandbyDidWakeNotification
+                                               object:nil];
 
     // The controller's view is attached to a window directly (not through a
     // navigation controller), so do not rely on appearance callbacks having
     // fired before the first frame.
     [self layoutViews];
-    if (!_timer) {
-        _timer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self
-                                                selector:@selector(tick:)
-                                                userInfo:nil repeats:YES];
-    }
+    [self startTickTimer];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if ([[UIApplication sharedApplication] respondsToSelector:@selector(setStatusBarHidden:animated:)])
         [[UIApplication sharedApplication] setStatusBarHidden:YES animated:NO];
-    if (!_timer) {
-        _timer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self
-                                                selector:@selector(tick:)
-                                                userInfo:nil repeats:YES];
-    }
+    [self startTickTimer];
     [self applySettings];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     [_timer invalidate]; _timer = nil;
+}
+
+- (void)startTickTimer {
+    if (_timer) return;
+    _timer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self
+                                            selector:@selector(tick:)
+                                            userInfo:nil repeats:YES];
+}
+
+- (void)standbyBlanked:(NSNotification *)note {
+    (void)note;
+    [_timer invalidate];
+    _timer = nil;
+}
+
+- (void)standbyWoke:(NSNotification *)note {
+    (void)note;
+    [self startTickTimer];
+    [self refreshFromAudio];
 }
 
 - (void)stop {
@@ -273,12 +293,9 @@
     return screen.payload;
 }
 
-- (void)refreshCurrentLibraryScreen {
-    IPCMenuScreen *cur = [self currentScreen];
-    if (!cur) return;
-    NSInteger selection = cur.selectedIndex;
+- (IPCMenuScreen *)freshScreenForScreen:(IPCMenuScreen *)cur {
+    if (!cur) return nil;
     IPCMenuScreen *fresh = nil;
-
     switch (cur.kind) {
     case IPCMenuScreenKindRoot:
         fresh = [_menuBuilder rootScreen];
@@ -318,18 +335,56 @@
         fresh = [_menuBuilder settingsScreen];
         break;
     case IPCMenuScreenKindBrightness:
-        return;
+        return nil;
     case IPCMenuScreenKindAbout:
         fresh = [_menuBuilder aboutScreen];
         break;
     }
 
-    if (!fresh) return;
+    if (!fresh) return nil;
     NSInteger count = (NSInteger)[fresh count];
     if (count > 0)
-        fresh.selectedIndex = (NSInteger)IPCClamp(selection, 0, count - 1);
+        fresh.selectedIndex = (NSInteger)IPCClamp(cur.selectedIndex, 0, count - 1);
+    return fresh;
+}
+
+// A library payload can arrive while the user is several screens deep, or while
+// Cover Flow is open. Rebuild every library screen in the stack, not just the
+// visible one, so returning from Cover Flow can never reveal a stale
+// "No Songs"/"Sync with iTunes" screen.
+- (void)refreshAllLibraryScreens {
+    NSUInteger i;
+    for (i = 0; i < [_screens count]; i++) {
+        IPCMenuScreen *cur = [_screens objectAtIndex:i];
+        if (cur.kind == IPCMenuScreenKindSettings ||
+            cur.kind == IPCMenuScreenKindBrightness ||
+            cur.kind == IPCMenuScreenKindAbout)
+            continue;
+        IPCMenuScreen *fresh = [self freshScreenForScreen:cur];
+        if (!fresh) continue;
+        if (i == 0) {
+            [_rootScreen release];
+            _rootScreen = [fresh retain];
+        }
+        [_screens replaceObjectAtIndex:i withObject:fresh];
+    }
+    [_viewport setScreen:[self currentScreen] resetScroll:NO];
+    [_viewport setPreviewArtItems:[self libraryCoverItems]];
+    [self updateBrightnessViewVisibility];
+    [self refreshPreview];
+}
+
+- (void)refreshCurrentLibraryScreen {
+    IPCMenuScreen *cur = [self currentScreen];
+    if (!cur) return;
+    IPCMenuScreen *fresh = [self freshScreenForScreen:cur];
+    if (!fresh) return;
     if ([_screens count]) [_screens removeLastObject];
     [_screens addObject:fresh];
+    if ([_screens count] == 1) {
+        [_rootScreen release];
+        _rootScreen = [fresh retain];
+    }
     [_viewport setScreen:fresh resetScroll:NO];
     [_viewport setPreviewArtItems:[self libraryCoverItems]];
     [self updateBrightnessViewVisibility];
@@ -508,8 +563,10 @@
 - (void)audioChanged:(NSNotification *)n { [self refreshFromAudio]; }
 
 - (void)libraryChanged:(NSNotification *)n {
-    // The library often finishes loading after the first screen was built.
-    // Refresh in place instead of returning early or resetting navigation.
+    // The library often finishes loading after the first screen(s) were built.
+    // Rebuild the whole stack before handling Cover Flow/Now Playing, otherwise
+    // those screens can keep a stale empty "Syncing..." state.
+    [self refreshAllLibraryScreens];
     if (_viewport.coverFlow) {
         [self refreshCoverFlowContentsPreservingSelection:YES];
         [_viewport setPreviewArtItems:[self libraryCoverItems]];
@@ -519,7 +576,6 @@
         [self refreshFromAudio];
         return;
     }
-    [self refreshCurrentLibraryScreen];
 }
 
 - (void)batteryChanged:(NSNotification *)note {

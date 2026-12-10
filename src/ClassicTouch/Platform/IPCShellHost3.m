@@ -333,17 +333,7 @@ static void IPCResolveMFB(void) {
         [d setBatteryMonitoringEnabled:YES];
     // The shell owns standby. If iOS's idle timer is left enabled it can try
     // to lock/sleep the device while the shell is the entire system UI.
-    UIApplication *app = [UIApplication sharedApplication];
-    if ([app respondsToSelector:@selector(setIdleTimerDisabled:)])
-        [app setIdleTimerDisabled:YES];
-    if (!gShellPowerAssertion) {
-        int arc = IOPMAssertionCreateWithName(CFSTR("NoIdleSleepAssertion"), 255,
-                                              CFSTR("ClassicTouch Shell"),
-                                              &gShellPowerAssertion);
-        if (IPCDebugEnabled())
-            IPCLog([NSString stringWithFormat:@"power: assertion rc=%d id=%u",
-                    arc, (unsigned)gShellPowerAssertion]);
-    }
+    [self setIdleSleepAllowed:NO];
     // A previous session may have left the panel blanked; unblank on launch.
     // Do not use the raw IOMobileFramebuffer power call here: it can block
     // uninterruptibly if the display driver is mid-sleep.
@@ -368,6 +358,30 @@ static void IPCResolveMFB(void) {
 - (void)dealloc {
     [self stop];
     [super dealloc];
+}
+
+- (void)setIdleSleepAllowed:(BOOL)allowed {
+    UIApplication *app = [UIApplication sharedApplication];
+    if (allowed) {
+        if (gShellPowerAssertion) {
+            IOPMAssertionRelease(gShellPowerAssertion);
+            gShellPowerAssertion = 0;
+            if (IPCDebugEnabled()) IPCLog(@"power: idle sleep allowed");
+        }
+        if ([app respondsToSelector:@selector(setIdleTimerDisabled:)])
+            [app setIdleTimerDisabled:NO];
+        return;
+    }
+    if ([app respondsToSelector:@selector(setIdleTimerDisabled:)])
+        [app setIdleTimerDisabled:YES];
+    if (!gShellPowerAssertion) {
+        int arc = IOPMAssertionCreateWithName(CFSTR("NoIdleSleepAssertion"), 255,
+                                              CFSTR("ClassicTouch Shell"),
+                                              &gShellPowerAssertion);
+        if (IPCDebugEnabled())
+            IPCLog([NSString stringWithFormat:@"power: assertion rc=%d id=%u",
+                    arc, (unsigned)gShellPowerAssertion]);
+    }
 }
 
 - (BOOL)requestDisplayPower:(uint32_t)state {
@@ -468,6 +482,7 @@ static void IPCResolveMFB(void) {
 
 - (void)screenOn {
     _screenOn = YES;
+    [self setIdleSleepAllowed:NO];
     // Use only the window-server blank path. The raw framebuffer power call
     // can block uninterruptibly while the display driver is asleep, which
     // leaves the shell unkillable; the NoIdleSleepAssertion keeps the system
@@ -482,11 +497,8 @@ static void IPCResolveMFB(void) {
 - (BOOL)isScreenOn { return _screenOn; }
 
 - (void)resetIdleTimer {
-    // Keep iOS from auto-locking/suspending the shell; our standby controller
-    // handles dimming and blanking, and must remain able to wake.
-    UIApplication *app = [UIApplication sharedApplication];
-    if ([app respondsToSelector:@selector(setIdleTimerDisabled:)])
-        [app setIdleTimerDisabled:YES];
+    // User activity cancels any pending idle sleep.
+    [self setIdleSleepAllowed:NO];
 }
 
 - (float)batteryLevel {

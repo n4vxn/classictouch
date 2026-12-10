@@ -334,8 +334,14 @@ static id IPCValue(id obj, NSString *key) {
         [out sortUsingSelector:@selector(compareByTitle:)];
         IPCLog([NSString stringWithFormat:@"scan done seen=%d openFail=%d infoFail=%d added=%d",
                    (int)seen, (int)openFail, (int)infoFail, (int)[out count]]);
-        cached = [out copy];
-        return cached;
+        // Do not cache an empty scan. On a cold boot the Music directory can
+        // be unreadable/not mounted yet; caching empty makes the five retry
+        // attempts in IPCAudioController all return the same empty array.
+        if ([out count] > 0) {
+            cached = [out copy];
+            return cached;
+        }
+        return out;
     }
 }
 

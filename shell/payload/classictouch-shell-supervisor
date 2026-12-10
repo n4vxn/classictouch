@@ -49,6 +49,7 @@ LABEL=com.apple.SpringBoard
 BOOT_WINDOW=75		# seconds after the job starts that the shell must report in
 BOOT_CAP=180		# absolute maximum wait from kernel boot
 HB_TIMEOUT=45		# stale heartbeat seconds before a hang is assumed
+SLEEPING="$D/sleeping"
 RESTART_GRACE=60	# a written restart request covers this many seconds
 STABLE=75		# healthy seconds after which the restart count is cleared
 MAX_EXITS=3		# unexpected restarts tolerated before falling back
@@ -322,7 +323,19 @@ monitor() {
 			# Only trust a heartbeat written after this monitor/recent restart.
 			# The previous shell session's marker must not fail the new one.
 			alive=$(alive_epoch)
-			if [ "$alive" -gt 0 ] && [ "$alive" -ge "$((health_floor - 5))" ]; then
+			sleeping=0
+			if [ -e "$SLEEPING" ]; then
+				_sleep_epoch=$(epoch_of "$SLEEPING")
+				if [ "$_sleep_epoch" -gt 0 ] &&
+				   [ "$((now - _sleep_epoch))" -lt 43200 ]; then
+					sleeping=1
+				fi
+			fi
+			if [ "$sleeping" = 1 ]; then
+				# The UI is intentionally asleep; the shell may be suspended and
+				# its main-thread heartbeat paused. Do not fail safe for this.
+				:
+			elif [ "$alive" -gt 0 ] && [ "$alive" -ge "$((health_floor - 5))" ]; then
 				if [ "$((now - alive))" -gt "$HB_TIMEOUT" ]; then
 					log "shell heartbeat stale by $((now - alive))s (pid $pid); assuming a hang"
 					fail_safe

@@ -2,6 +2,11 @@
 #import <UIKit/UIKit.h>
 #import "IPCShellHost.h"
 
+// Posted when the standby blank/wake paths change the UI visibility. The root
+// controller uses these to stop its tick timer while the screen is off.
+extern NSString *const IPCStandbyDidBlankNotification;
+extern NSString *const IPCStandbyDidWakeNotification;
+
 // Owns display standby: idle timing, dim, blank, wake and the black cover.
 //
 // All methods are called on the main thread (button dispatch, wheel input and

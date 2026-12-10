@@ -42,6 +42,18 @@
 
     _standby = [[IPCStandbyController alloc] initWithPowerDriver:[_host powerDisplayDriver]];
     [_standby start];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(standbyDidBlank:)
+                                                 name:IPCStandbyDidBlankNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(standbyDidWake:)
+                                                 name:IPCStandbyDidWakeNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(audioStateDidChange:)
+                                                 name:IPCAudioStateDidChangeNotification
+                                               object:nil];
     [self setBrightness:[[IPCSettings shared] brightness]];
 
     _running = YES;
@@ -170,6 +182,42 @@
     [_standby noteUserActivity];
     id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
     if (power) [power setBacklightLevel:value];
+}
+
+- (BOOL)canIdleSleepNow {
+    if (!_standby || [_standby isScreenOn]) return NO;
+    id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
+    if (power && [power isCharging]) return NO;
+    return ![[IPCAudioController shared] isPlaying];
+}
+
+- (void)standbyDidBlank:(NSNotification *)note {
+    (void)note;
+    id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
+    if ([self canIdleSleepNow]) {
+        if (power) [power setIdleSleepAllowed:YES];
+        [IPCShellRecovery noteSleeping];
+    }
+}
+
+- (void)standbyDidWake:(NSNotification *)note {
+    (void)note;
+    id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
+    if (power) [power setIdleSleepAllowed:NO];
+    [IPCShellRecovery noteAwake];
+}
+
+- (void)audioStateDidChange:(NSNotification *)note {
+    (void)note;
+    id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
+    if (!_standby || !power) return;
+    if ([_standby isScreenOn] || ![self canIdleSleepNow]) {
+        [power setIdleSleepAllowed:NO];
+        [IPCShellRecovery noteAwake];
+    } else {
+        [power setIdleSleepAllowed:YES];
+        [IPCShellRecovery noteSleeping];
+    }
 }
 
 #pragma mark - IPCShellHostDelegate

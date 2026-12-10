@@ -22,6 +22,24 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
     return c;
 }
 
+// Keep the audio route powered only while playback is actually active. Leaving
+// the session active while paused keeps the codec/audio server awake and is a
+// measurable idle battery drain.
+- (void)activateAudioSession {
+    if (_audioSessionActive) return;
+    UInt32 category = kAudioSessionCategory_MediaPlayback;
+    AudioSessionSetProperty(kAudioSessionProperty_AudioCategory,
+                            sizeof(category), &category);
+    AudioSessionSetActive(true);
+    _audioSessionActive = YES;
+}
+
+- (void)deactivateAudioSession {
+    if (!_audioSessionActive) return;
+    AudioSessionSetActive(false);
+    _audioSessionActive = NO;
+}
+
 - (id)init {
     self = [super init];
     if (self) {
@@ -254,12 +272,9 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
     if (vol < 0.05f) {
         [_engine setVolume:0.65f];
     }
-    // Configure the audio session before the queue, because setQueue: also
-    // selects the starting item and MediaPlayer begins playback there.
-    UInt32 category = kAudioSessionCategory_MediaPlayback;
-    AudioSessionSetProperty(kAudioSessionProperty_AudioCategory,
-                            sizeof(category), &category);
-    AudioSessionSetActive(true);
+    // Configure/activate the audio session before the queue, because setQueue:
+    // also selects the starting item and playback begins there.
+    [self activateAudioSession];
     UInt32 other = 0; UInt32 otherSize = sizeof(other);
     AudioSessionGetProperty(kAudioSessionProperty_OtherAudioIsPlaying,
                             &otherSize, &other);
@@ -290,6 +305,7 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
     [_queue release];
     _queue = [copy copy];
     _shuffled = YES;
+    [self activateAudioSession];
     [_engine setQueue:_queue startIndex:0];
     [_engine play];
     [[NSNotificationCenter defaultCenter] postNotificationName:IPCAudioStateDidChangeNotification
@@ -300,7 +316,9 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
     if ([_engine isPlaying]) {
         [self stopPlayRetry];
         [_engine pause];
+        [self deactivateAudioSession];
     } else {
+        [self activateAudioSession];
         if (![_engine currentItem] && [_queue count])
             [_engine setQueue:_queue startIndex:0];
         [_engine play];
@@ -386,6 +404,7 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
     _playRetryCount++;
     if (_playRetryCount > 10) {
         [self stopPlayRetry];
+        [self deactivateAudioSession];
         return;
     }
     [_engine play];
@@ -476,14 +495,17 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
 
 - (void)applicationWillResignActive:(NSNotification *)note {
     [self savePlaybackState];
+    if (![_engine isPlaying]) [self deactivateAudioSession];
 }
 
 - (void)applicationWillTerminate:(NSNotification *)note {
     [self savePlaybackState];
+    if (![_engine isPlaying]) [self deactivateAudioSession];
 }
 
 - (void)overlayWillHide:(NSNotification *)note {
     [self savePlaybackState];
+    if (![_engine isPlaying]) [self deactivateAudioSession];
 }
 
 #pragma mark - Album cover helpers

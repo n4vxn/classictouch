@@ -3,6 +3,9 @@
 #import "IPCCommon.h"
 #import <QuartzCore/QuartzCore.h>
 
+NSString *const IPCStandbyDidBlankNotification = @"IPCStandbyDidBlankNotification";
+NSString *const IPCStandbyDidWakeNotification = @"IPCStandbyDidWakeNotification";
+
 // Blank the panel a few seconds after dimming, like stock iOS.
 static const NSTimeInterval kIPCBlankDelay = 8.0;
 // Do not rebuild the timer on every HID sample; once a second is plenty.
@@ -156,6 +159,8 @@ static const NSTimeInterval kIPCIdleRefreshInterval = 1.0;
     [window setNeedsDisplay];
     [window.layer displayIfNeeded];
     [CATransaction flush];
+    [[NSNotificationCenter defaultCenter] postNotificationName:IPCStandbyDidWakeNotification
+                                                        object:self];
 
     // Give the window server one more pass after the display power state has
     // settled, so a blanked framebuffer is guaranteed to present a frame.

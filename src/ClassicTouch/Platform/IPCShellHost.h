@@ -26,6 +26,9 @@
 - (void)undim;
 - (void)screenOff;
 - (void)screenOn;
+// Allow/forbid system idle sleep. Releasing the NoIdleSleepAssertion when the
+// panel is blank and nothing is playing lets iOS enter low-power sleep.
+- (void)setIdleSleepAllowed:(BOOL)allowed;
 - (BOOL)isScreenOn;
 - (void)resetIdleTimer;
 - (float)batteryLevel;

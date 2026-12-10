@@ -5,6 +5,7 @@
 #define IPC_SHELL_DISABLE  @"/var/mobile/Library/ClassicTouch/disable"
 #define IPC_SHELL_HEALTHY  @"/var/mobile/Library/ClassicTouch/shell-healthy"
 #define IPC_SHELL_HEARTBEAT @"/var/mobile/Library/ClassicTouch/shell-heartbeat"
+#define IPC_SHELL_SLEEPING @"/var/mobile/Library/ClassicTouch/sleeping"
 #define IPC_SHELL_RESTART  @"/var/mobile/Library/ClassicTouch/.restart-requested"
 #define IPC_SHELL_REBOOT   @"/var/mobile/Library/ClassicTouch/request-reboot"
 #define IPC_SHELL_POWEROFF @"/var/mobile/Library/ClassicTouch/request-poweroff"
@@ -58,6 +59,7 @@ static NSTimer *gHeartbeatTimer = nil;
     // make the supervisor believe this launch is already healthy.
     [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEALTHY error:NULL];
     [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEARTBEAT error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_SLEEPING error:NULL];
 
     BOOL intentional = [self restartWasRequested];
     if (intentional) {
@@ -117,6 +119,15 @@ static NSTimer *gHeartbeatTimer = nil;
     gHeartbeatTimer = nil;
 }
 
++ (void)noteSleeping {
+    [self ensureDirectory];
+    [self writeEpochToPath:IPC_SHELL_SLEEPING];
+}
+
++ (void)noteAwake {
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_SLEEPING error:NULL];
+}
+
 + (void)markCleanExit {
     // A user-requested "Restart ClassicTouch Shell" must look like a clean relaunch to
     // both the app crash counter and the supervisor, not like a crash.
@@ -147,6 +158,7 @@ static NSTimer *gHeartbeatTimer = nil;
     [self stopHeartbeat];
     [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEALTHY error:NULL];
     [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEARTBEAT error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_SLEEPING error:NULL];
     [@"1" writeToFile:IPC_SHELL_DISABLE atomically:YES
              encoding:NSUTF8StringEncoding error:NULL];
     [@"1" writeToFile:IPC_SHELL_STOCKREQ atomically:YES
@@ -160,6 +172,7 @@ static NSTimer *gHeartbeatTimer = nil;
     [self stopHeartbeat];
     [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEALTHY error:NULL];
     [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_HEARTBEAT error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_SLEEPING error:NULL];
     [@"1" writeToFile:IPC_SHELL_DISABLE atomically:YES
              encoding:NSUTF8StringEncoding error:NULL];
 }
