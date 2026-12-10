@@ -19,7 +19,7 @@ If you want ClassicTouch to replace SpringBoard entirely, use
 | `/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist` | Settings (`Enabled`, input mode, click sound) |
 
 The package name is `com.n4vxn.classictouch`; the `.deb` is
-`com.n4vxn.classictouch_1.0_iphoneos-arm.deb`.
+`com.n4vxn.classictouch_<version>_iphoneos-arm.deb`.
 
 ## Requirements
 
@@ -48,20 +48,20 @@ each status means.
 
 ### With iFile
 
-1. Copy `com.n4vxn.classictouch_1.0_iphoneos-arm.deb` to the device.
+1. Copy `com.n4vxn.classictouch_<version>_iphoneos-arm.deb` to the device.
 2. Open it in **iFile → Installer** and install.
 3. Respring the device (or run `killall SpringBoard` over SSH).
 
 ### Over SSH
 
 ```sh
-scp com.n4vxn.classictouch_1.0_iphoneos-arm.deb root@<device-ip>:/tmp/
+scp com.n4vxn.classictouch_<version>_iphoneos-arm.deb root@<device-ip>:/tmp/
 ssh root@<device-ip> \
-  "dpkg -i /tmp/com.n4vxn.classictouch_1.0_iphoneos-arm.deb && killall SpringBoard"
+  "dpkg -i /tmp/com.n4vxn.classictouch_<version>_iphoneos-arm.deb && killall SpringBoard"
 ```
 
 If you built from source, the file is at
-`build/com.n4vxn.classictouch_1.0_iphoneos-arm.deb`.
+`build/com.n4vxn.classictouch_<version>_iphoneos-arm.deb`.
 
 ## First launch
 

@@ -61,10 +61,10 @@ Download the `.deb` you want from the **[Releases](https://github.com/n4vxn/clas
 - **[ClassicTouch Shell installation guide](docs/INSTALL-SHELL.md)**
 
 ### ClassicTouch (App + Overlay)
-Install `com.n4vxn.classictouch_1.0_iphoneos-arm.deb` with **iFile** or SSH, then respring. Requires MobileSubstrate. See the [full guide](docs/INSTALL-APP.md).
+Install `com.n4vxn.classictouch_<version>_iphoneos-arm.deb` with **iFile** or SSH, then respring. Requires MobileSubstrate. See the [full guide](docs/INSTALL-APP.md).
 
 ### ClassicTouch Shell (Replaces SpringBoard)
-Install `com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb` with **iFile** or SSH. It installs disabled so stock SpringBoard keeps running; activate it once over SSH:
+Install `com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb` with **iFile** or SSH. It installs disabled so stock SpringBoard keeps running; activate it once over SSH:
 
 ```sh
 /usr/libexec/classictouch-shell-enable

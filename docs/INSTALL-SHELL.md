@@ -74,20 +74,20 @@ Nothing in `/var/mobile` user data (music, photos, messages, settings) is moved.
 
 ### With iFile
 
-1. Copy `com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb` to the device.
+1. Copy `com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb` to the device.
 2. Open it in **iFile → Installer** and install.
 3. Stock SpringBoard remains the active UI (the shell is on hold).
 
 ### Over SSH
 
 ```sh
-scp com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb root@<device-ip>:/tmp/
+scp com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb root@<device-ip>:/tmp/
 ssh root@<device-ip> \
-  "dpkg -i /tmp/com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb"
+  "dpkg -i /tmp/com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb"
 ```
 
 If you built from source, the file is at
-`build/com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb`.
+`build/com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb`.
 
 The install may restart SpringBoard once. That is expected; you should still
 land on stock SpringBoard because the hold flag is present.

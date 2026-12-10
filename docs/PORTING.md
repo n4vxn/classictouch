@@ -69,14 +69,14 @@ shell.
 On iOS 3.x other devices the package installs normally but activation is gated:
 
 ```sh
-dpkg -i /tmp/com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb
+dpkg -i /tmp/com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb
 ```
 
 On iOS 4+ the package dependency is currently limited to `firmware (<< 4.0)`,
 so testing needs:
 
 ```sh
-dpkg -i --force-depends /tmp/com.n4vxn.classictouch.shell_1.0_iphoneos-arm.deb
+dpkg -i --force-depends /tmp/com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb
 ```
 
 The package installs disabled and strips the lean app set. Verify:
