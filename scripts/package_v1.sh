@@ -68,10 +68,18 @@ chmod 755 /Applications/ClassicTouch.app/ClassicTouch 2>/dev/null || true
 chmod 755 "$OVERLAY/ClassicTouchSB.dylib" 2>/dev/null || true
 chmod -R 755 /Library/ClassicTouch 2>/dev/null || true
 
+SAVE=/Library/ClassicTouch/com.n4vxn.classictouch.prefs-preserved
 mkdir -p /Library/ClassicTouch /var/mobile/Library/Preferences
-if [ ! -e "$PREFS" ] && [ -e "$DEFAULT" ]; then
-  cp "$DEFAULT" "$PREFS" 2>/dev/null || true
+if [ ! -e "$PREFS" ]; then
+  # 1.0 shipped the live prefs as a package file. dpkg removes such obsolete
+  # files during unpack, so preinst saves a copy and we restore it here.
+  if [ -e "$SAVE" ]; then
+    cp "$SAVE" "$PREFS" 2>/dev/null || true
+  elif [ -e "$DEFAULT" ]; then
+    cp "$DEFAULT" "$PREFS" 2>/dev/null || true
+  fi
 fi
+rm -f "$SAVE" 2>/dev/null || true
 chown 501:501 "$PREFS" 2>/dev/null || true
 chmod 600 "$PREFS" 2>/dev/null || true
 
@@ -105,11 +113,37 @@ else
 fi
 exit 0
 EOF
-chmod 755 work/deb/postinst
+cat > work/deb/preinst <<'EOF'
+#!/bin/sh
+# Upgrade migration. For 1.0 -> 1.1 the live preference file changes from a
+# package-owned file to a user-owned file; dpkg removes files that the old
+# package owned but the new one does not. Save the settings before unpack so
+# postinst can restore them instead of resetting them.
+set -e
+PREFS=/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist
+SAVE=/Library/ClassicTouch/com.n4vxn.classictouch.prefs-preserved
+if [ "$1" = "upgrade" ] && [ -e "$PREFS" ]; then
+  mkdir -p /Library/ClassicTouch
+  cp "$PREFS" "$SAVE" 2>/dev/null || true
+fi
+exit 0
+EOF
+
+cat > work/deb/postrm <<'EOF'
+#!/bin/sh
+# Settings in /var are user data: keep them on remove, clear them on purge.
+if [ "$1" = "purge" ]; then
+  rm -f /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist
+fi
+rm -f /Library/ClassicTouch/com.n4vxn.classictouch.prefs-preserved
+exit 0
+EOF
+
+chmod 755 work/deb/postinst work/deb/preinst work/deb/postrm
 
 echo 2.0 > work/deb/debian-binary
 COPYFILE_DISABLE=1 tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel \
-  -czf work/deb/control.tar.gz -C work/deb control postinst
+  -czf work/deb/control.tar.gz -C work/deb control postinst preinst postrm
 COPYFILE_DISABLE=1 tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel \
   -czf work/deb/data.tar.gz -C "$ROOT" .
 rm -f "$DEB/${PKG}_${VERSION}_iphoneos-arm.deb"

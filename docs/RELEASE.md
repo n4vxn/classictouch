@@ -50,7 +50,8 @@ Use the SSH flow from [INSTALL-APP.md](INSTALL-APP.md), not a shortcut.
 - [ ] If a previous release is available: install it first, customise a
       setting (or edit the prefs plist), then upgrade to this build with
       `dpkg -i`. Confirm the version in `dpkg -s` advanced and the setting was
-      **not** reset.
+      **not** reset. This exercises the `preinst` migration that carries the
+      prefs from a package-owned file (1.0) to a user-owned file (1.1+).
 - [ ] Confirm the overlay is enabled when the shell is absent/inactive and
       `.off` while the shell is active.
 - [ ] Uninstall the app package and confirm stock SpringBoard remains.

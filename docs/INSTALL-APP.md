@@ -106,9 +106,11 @@ dpkg -r com.n4vxn.classictouch
 killall SpringBoard
 ```
 
-The package files and its preference plist are removed. If the installer had
-renamed the overlay to `.off` (because ClassicTouch Shell was installed), the
-`.off` files can be left in place. Remove them only after ClassicTouch Shell is
+Package files are removed. Settings in
+`/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist` are user data and
+are kept on `dpkg -r`; use `dpkg --purge com.n4vxn.classictouch` to clear them.
+If the installer had renamed the overlay to `.off` (because ClassicTouch Shell
+was installed), the `.off` files can be left in place. Remove them only after ClassicTouch Shell is
 also uninstalled, otherwise MobileSubstrate could inject the overlay into the
 shell:
 

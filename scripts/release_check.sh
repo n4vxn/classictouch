@@ -72,6 +72,12 @@ if [ -e "$TMP/app/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist" ]
 fi
 [ -e "$TMP/app/Library/ClassicTouch/com.n4vxn.classictouch.app-default.plist" ] ||
     fail "app package is missing the preference template"
+[ -e "$TMP/app/preinst" ] ||
+    fail "app package is missing the preinst settings migration"
+grep -q 'prefs-preserved' "$TMP/app/preinst" ||
+    fail "app preinst does not save settings across the package-owned -> user-owned transition"
+grep -q 'prefs-preserved' "$TMP/app/postinst" ||
+    fail "app postinst does not restore settings saved by preinst"
 # Shell upgrades must preserve the active/stock mode instead of forcing stock.
 grep -q 'WAS_ACTIVE' "$TMP/shell/postinst" ||
     fail "shell postinst is not upgrade-aware (missing WAS_ACTIVE)"
