@@ -212,9 +212,10 @@ dpkg -i /tmp/com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb
 
 Upgrades are mode-preserving: if the shell was active it restarts into the new
 build automatically, and if the device was deliberately on stock it stays on
-stock. The package detects the upgrade from the version dpkg passes to
-`postinst`; it only writes the hold flag on a first install. No manual
-`classictouch-shell-enable` is required after a normal update.
+stock with the stock app set restored. The package detects the upgrade from
+the version dpkg passes to `postinst`; it only writes the hold flag on a first
+install. No manual `classictouch-shell-enable` is required after a normal
+update, and an active shell is not dropped to the stock launcher.
 
 Upgrade is also settings-safe: `com.n4vxn.classictouch.plist` is created from a
 template only when missing, so wheel/brightness/standby preferences persist.

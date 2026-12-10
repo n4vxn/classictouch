@@ -86,6 +86,8 @@ grep -q 'shell_active' "$TMP/app/postinst" ||
     fail "app postinst does not keep the overlay state in sync with shell mode"
 grep -q 'enable_overlay' "$TMP/shell/postinst" ||
     fail "shell postinst does not restore the overlay when the shell is inactive"
+grep -q 'restore-apps-static.sh' "$TMP/shell/postinst" ||
+    fail "inactive shell upgrade would strip stock apps from a stock-mode device"
 echo "  ok  live prefs not package-owned"
 echo "  ok  shell postinst preserves active mode"
 echo "  ok  overlay state follows the active shell mode"

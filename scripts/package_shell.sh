@@ -171,7 +171,14 @@ if [ "$WAS_ACTIVE" = 1 ]; then
 fi
 # The dpkg-triggered job reload is intentional; don't count it as a crash.
 date +%s > "$D/.restart-requested" 2>/dev/null || true
-sh /Library/ClassicTouch/strip-apps-static.sh || true
+# Keep the app set matching the mode we are preserving. A fresh install is the
+# documented lean set; an inactive (stock) upgrade must restore the stock apps
+# instead of stripping them out from under a stock-mode user.
+if [ -n "$2" ] && [ "$WAS_ACTIVE" != 1 ]; then
+  sh /Library/ClassicTouch/restore-apps-static.sh || true
+else
+  sh /Library/ClassicTouch/strip-apps-static.sh || true
+fi
 launchctl unload "$STOCK" 2>/dev/null || true
 launchctl load "$STOCK" 2>/dev/null || true
 # Load (or refresh) the root supervisor after the shell job so its first
