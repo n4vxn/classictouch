@@ -443,10 +443,12 @@ static void IPCResolveMFB(void) {
 
 - (BOOL)setWindowServerBlanked:(BOOL)blanked {
     id d = [self windowServerDisplay];
-    if (!d || ![d respondsToSelector:@selector(setBlanked:)]) return NO;
+    if (!d || ![d respondsToSelector:@selector(setBlanked:)]) {
+        IPCLog([NSString stringWithFormat:@"power: ws blank=%d unavailable", (int)blanked]);
+        return NO;
+    }
     ((void (*)(id, SEL, BOOL))objc_msgSend)(d, @selector(setBlanked:), blanked);
-    if (IPCDebugEnabled())
-        IPCLog([NSString stringWithFormat:@"power: ws blanked=%d", (int)blanked]);
+    IPCLog([NSString stringWithFormat:@"power: ws blanked=%d", (int)blanked]);
     return YES;
 }
 

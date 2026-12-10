@@ -2,6 +2,9 @@
 #import <AVFoundation/AVFoundation.h>
 #import "IPCMenuModels.h"
 
+// Posted when playback stops with no further item (end of queue, explicit stop).
+extern NSString *const IPCAudioDidStopNotification;
+
 // AVAudioPlayer engine. Unlike MPMusicPlayerController this talks to
 // mediaserverd directly and never calls SpringBoardServices, so it is safe
 // inside the SpringBoard overlay and remains safe when ClassicTouch Shell replaces

@@ -1,4 +1,6 @@
 #import "IPCMediaPlayerEngine.h"
+
+NSString *const IPCAudioDidStopNotification = @"IPCAudioDidStopNotification";
 #import "IPCMediaLibrary.h"
 #import "IPCCommon.h"
 #include <stdlib.h>
@@ -99,6 +101,8 @@
     [_player stop];
     [_player setCurrentTime:0];
     [self postState];
+    [[NSNotificationCenter defaultCenter] postNotificationName:IPCAudioDidStopNotification
+                                                        object:self];
 }
 
 - (void)advance:(NSInteger)direction {
@@ -118,7 +122,13 @@
             if (_repeatMode == 2) next = 0;
             else {
                 if (_repeatMode == 1) next = _index;
-                else { [_player stop]; [self postState]; return; }
+                else {
+                    [_player stop];
+                    [self postState];
+                    [[NSNotificationCenter defaultCenter] postNotificationName:IPCAudioDidStopNotification
+                                                                        object:self];
+                    return;
+                }
             }
         } else if (next < 0) {
             if (_repeatMode == 2) next = count - 1;

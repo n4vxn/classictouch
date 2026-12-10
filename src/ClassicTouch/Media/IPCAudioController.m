@@ -40,6 +40,14 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
     _audioSessionActive = NO;
 }
 
+- (BOOL)isAudioSessionActive { return _audioSessionActive; }
+
+- (void)engineDidStop:(NSNotification *)note {
+    (void)note;
+    [self stopPlayRetry];
+    [self deactivateAudioSession];
+}
+
 - (id)init {
     self = [super init];
     if (self) {
@@ -58,6 +66,10 @@ NSString *const IPCTweakHideNotification = @"IPCTweakHideNotification";
         // library is built from files by IPCMediaLibrary.
 
         _engine = [[IPCMediaPlayerEngine alloc] init];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(engineDidStop:)
+                                                     name:IPCAudioDidStopNotification
+                                                   object:_engine];
 
         // Persist the playback queue/position when the app goes to the
         // background or is terminated. On 3.1.3 there is no automatic

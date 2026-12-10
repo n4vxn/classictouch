@@ -48,13 +48,14 @@ LABEL=com.apple.SpringBoard
 
 BOOT_WINDOW=75		# seconds after the job starts that the shell must report in
 BOOT_CAP=180		# absolute maximum wait from kernel boot
-HB_TIMEOUT=45		# stale heartbeat seconds before a hang is assumed
+HB_TIMEOUT=60		# stale heartbeat seconds before a hang is assumed
+SLEEP_WAKE_GRACE=150	# wake grace for a shell that was intentionally asleep
 SLEEPING="$D/sleeping"
 RESTART_GRACE=60	# a written restart request covers this many seconds
 STABLE=75		# healthy seconds after which the restart count is cleared
 MAX_EXITS=3		# unexpected restarts tolerated before falling back
 HEALTH_WINDOW=75	# seconds after a (re)start for the shell to heartbeat
-POLL=3			# poll interval while supervising
+POLL=10			# poll interval while supervising
 
 log() {
 	# This image has no wc/tail/awk, so rotate by line count with grep+sed.
@@ -281,6 +282,7 @@ handle_requests() {
 monitor() {
 	last=
 	stable_since=
+	sleep_stale_since=
 	health_floor=$(date +%s)
 	while :; do
 		handle_requests
@@ -323,18 +325,27 @@ monitor() {
 			# Only trust a heartbeat written after this monitor/recent restart.
 			# The previous shell session's marker must not fail the new one.
 			alive=$(alive_epoch)
-			sleeping=0
-			if [ -e "$SLEEPING" ]; then
-				_sleep_epoch=$(epoch_of "$SLEEPING")
-				if [ "$_sleep_epoch" -gt 0 ] &&
-				   [ "$((now - _sleep_epoch))" -lt 43200 ]; then
-					sleeping=1
-				fi
+			fresh=0
+			if [ "$alive" -gt 0 ] && [ "$alive" -ge "$((health_floor - 5))" ] &&
+			   [ "$((now - alive))" -le "$HB_TIMEOUT" ]; then
+				fresh=1
 			fi
-			if [ "$sleeping" = 1 ]; then
-				# The UI is intentionally asleep; the shell may be suspended and
-				# its main-thread heartbeat paused. Do not fail safe for this.
-				:
+			if [ "$fresh" = 1 ]; then
+				sleep_stale_since=
+			elif [ -e "$SLEEPING" ]; then
+				# The shell wrote this immediately before releasing its
+				# NoIdleSleepAssertion. During a real system sleep this monitor is
+				# suspended too; after resume the shell must heartbeat again within
+				# the wake grace, otherwise it really is hung.
+				if [ -z "$sleep_stale_since" ]; then
+					sleep_stale_since=$now
+					log "shell is asleep; waiting up to ${SLEEP_WAKE_GRACE}s for wake"
+				elif [ "$((now - sleep_stale_since))" -gt "$SLEEP_WAKE_GRACE" ]; then
+					log "shell heartbeat did not resume ${SLEEP_WAKE_GRACE}s after sleep; assuming a hang"
+					rm -f "$SLEEPING" 2>/dev/null || true
+					fail_safe
+					return 0
+				fi
 			elif [ "$alive" -gt 0 ] && [ "$alive" -ge "$((health_floor - 5))" ]; then
 				if [ "$((now - alive))" -gt "$HB_TIMEOUT" ]; then
 					log "shell heartbeat stale by $((now - alive))s (pid $pid); assuming a hang"

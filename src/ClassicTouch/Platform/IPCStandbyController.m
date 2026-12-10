@@ -137,6 +137,9 @@ static const NSTimeInterval kIPCIdleRefreshInterval = 1.0;
     IPCLog(@"standby: cover shown");
     [_power screenOff];
     IPCLog(@"standby: power off done");
+    // Observers stop the UI tick, artwork animation and idle-sleep gating.
+    [[NSNotificationCenter defaultCenter] postNotificationName:IPCStandbyDidBlankNotification
+                                                        object:self];
 }
 
 - (void)wake {

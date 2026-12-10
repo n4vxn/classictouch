@@ -20,7 +20,8 @@
 
 // The heartbeat has to tick from the main run loop so it stops when the UI
 // stops: a blocked main thread means UIKit is hung and the supervisor should
-// take over. Five seconds gives the supervisor plenty of samples.
+// take over. Twenty seconds is still four times faster than the supervisor's
+// hang threshold while cutting flash writes by 75%.
 static NSTimer *gHeartbeatTimer = nil;
 
 @implementation IPCShellRecovery
@@ -97,7 +98,7 @@ static NSTimer *gHeartbeatTimer = nil;
 
 + (void)startHeartbeat {
     if (gHeartbeatTimer) return;
-    gHeartbeatTimer = [[NSTimer timerWithTimeInterval:5.0
+    gHeartbeatTimer = [[NSTimer timerWithTimeInterval:20.0
                                                target:self
                                              selector:@selector(heartbeatTick:)
                                              userInfo:nil
@@ -126,6 +127,9 @@ static NSTimer *gHeartbeatTimer = nil;
 
 + (void)noteAwake {
     [[NSFileManager defaultManager] removeItemAtPath:IPC_SHELL_SLEEPING error:NULL];
+    // Publish wake immediately. If the marker disappears but the last
+    // heartbeat is hours old, the supervisor would read that as a hang.
+    [self writeEpochToPath:IPC_SHELL_HEARTBEAT];
 }
 
 + (void)markCleanExit {

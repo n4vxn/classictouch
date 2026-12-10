@@ -46,10 +46,13 @@ static BOOL IPCIsShellMode(void) {
 
 - (void)lockDevice:(id)event {
     (void)event;
+    // This is UIKit's auto-lock notification, not the hardware lock button.
+    // While the panel is already blank (possibly system-asleep) it must be a
+    // no-op: treating it as a press would wake the device on its own idle
+    // timer and defeat idle sleep. A real button press arrives via the HID
+    // lockButtonDown/Up path.
     if ([[IPCShellRuntime shared] isScreenOn])
         [[IPCShellRuntime shared] lockButton];
-    else
-        [[IPCShellRuntime shared] lockButtonDown];
 }
 
 - (void)volumeChanged:(id)event {

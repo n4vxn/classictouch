@@ -144,10 +144,12 @@
     (void)note;
     [_timer invalidate];
     _timer = nil;
+    _viewport.suspended = YES;
 }
 
 - (void)standbyWoke:(NSNotification *)note {
     (void)note;
+    _viewport.suspended = NO;
     [self startTickTimer];
     [self refreshFromAudio];
 }
@@ -579,15 +581,16 @@
 }
 
 - (void)batteryChanged:(NSNotification *)note {
-    UIDevice *d = [UIDevice currentDevice];
-    IPCLog([NSString stringWithFormat:@"battery: notification %@ state=%d level=%.2f",
-            [note name], (int)[d batteryState], [d batteryLevel]]);
+    (void)note;
+    // Battery notifications are the primary source; polling is only a slow
+    // safety net. Redraw only when the level/state actually changed.
+    [_viewport refreshBattery];
 }
 
 - (void)tick:(NSTimer *)t {
-    IPCLog(@"tick begin");
+    (void)t;
     _batteryTick++;
-    if (_batteryTick % 10 == 0) {
+    if (_batteryTick % 60 == 0) {
         [_viewport refreshBattery];
         if (_viewport.playing) [_audio savePlaybackState];
     }
@@ -595,7 +598,6 @@
     // charger route changes can stall the audio server, and querying it from
     // this 0.5 s timer used to hang SpringBoard until the watchdog reset.
     if (_viewport.playing) [self refreshFromAudio];
-    IPCLog(@"tick end");
 }
 
 - (void)refreshFromAudio {

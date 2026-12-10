@@ -52,6 +52,8 @@
 
 - (IPCMediaItem *)currentItem;
 - (BOOL)isPlaying;
+// YES while the audio route is powered. Sleep is blocked while this is YES.
+- (BOOL)isAudioSessionActive;
 - (NSTimeInterval)currentTime;
 - (NSTimeInterval)duration;
 - (NSInteger)queueIndex;

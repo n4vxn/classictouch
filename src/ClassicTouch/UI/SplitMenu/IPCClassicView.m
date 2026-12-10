@@ -483,16 +483,20 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
 }
 
 - (void)refreshBattery {
-    IPCLog(@"battery: refresh begin");
     UIDevice *d = [UIDevice currentDevice];
+    CGFloat level = _batteryLevel;
+    BOOL charging = _charging;
     if ([d respondsToSelector:@selector(batteryLevel)]) {
         float l = d.batteryLevel;
-        if (l >= 0.0f) _batteryLevel = l;
+        if (l >= 0.0f) level = l;
     }
     if ([d respondsToSelector:@selector(batteryState)]) {
-        _charging = (d.batteryState == UIDeviceBatteryStateCharging ||
-                     d.batteryState == UIDeviceBatteryStateFull);
+        charging = (d.batteryState == UIDeviceBatteryStateCharging ||
+                    d.batteryState == UIDeviceBatteryStateFull);
     }
+    if (fabs(level - _batteryLevel) < 0.001f && charging == _charging) return;
+    _batteryLevel = level;
+    _charging = charging;
     [_batteryView setBatteryLevel:_batteryLevel charging:_charging];
     [self setNeedsDisplay];
     IPCLog([NSString stringWithFormat:@"battery: refresh end state=%d level=%.2f",
@@ -518,11 +522,27 @@ static void IPCDrawVolumeIcon(CGContextRef ctx, CGRect r, UIColor *color) {
     if (!_previewArtView) return;
     BOOL visible = (_previewType == IPCCPreviewAlbumArt) &&
                    [_previewArtItems count] > 0 &&
-                   _splitScreen && !_nowPlaying && !_coverFlow &&
+                   _splitScreen && !_nowPlaying && !_coverFlow && !_suspended &&
                    _screen && !_screen.fullWidth;
     _previewArtView.hidden = !visible;
     _previewShadow.hidden = !visible;
     [_previewArtView setActive:visible];
+}
+
+- (BOOL)suspended { return _suspended; }
+
+- (void)setSuspended:(BOOL)value {
+    if (_suspended == value) return;
+    _suspended = value;
+    if (value) {
+        // A blanked panel must not keep the marquee or scrub timers alive.
+        [_npView stopTimers];
+        [_previewArtView setActive:NO];
+    } else if (_nowPlaying) {
+        [_npView prepareForDisplay];
+        [_npView setNeedsLayout];
+    }
+    [self updatePreviewArtVisibility];
 }
 
 - (void)setPreviewArtItems:(NSArray *)items {

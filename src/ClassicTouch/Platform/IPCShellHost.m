@@ -186,22 +186,51 @@
 
 - (BOOL)canIdleSleepNow {
     if (!_standby || [_standby isScreenOn]) return NO;
+    // The audio session stays active for the whole playback queue, including
+    // the short gap between tracks, so use it as the playback-intent gate.
+    if ([[IPCAudioController shared] isAudioSessionActive]) return NO;
     id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
+    // Keep the system awake while charging for now: charger attach/detach and
+    // the USB network path are the recovery route, and the drain being fixed
+    // is the unplugged idle case.
     if (power && [power isCharging]) return NO;
-    return ![[IPCAudioController shared] isPlaying];
+    return YES;
 }
 
 - (void)standbyDidBlank:(NSNotification *)note {
     (void)note;
+    [self scheduleIdleSleepCheck];
+}
+
+- (void)scheduleIdleSleepCheck {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(applyIdleSleepIfAllowed)
+                                               object:nil];
+    // Let the backlight fade and the window-server blank settle before the
+    // system is allowed to suspend.
+    [self performSelector:@selector(applyIdleSleepIfAllowed)
+               withObject:nil afterDelay:2.0];
+}
+
+- (void)applyIdleSleepIfAllowed {
     id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
+    if (!power) return;
     if ([self canIdleSleepNow]) {
-        if (power) [power setIdleSleepAllowed:YES];
+        // Write the marker first: the supervisor must know a stale heartbeat
+        // can be a legitimate suspend, not a hang.
         [IPCShellRecovery noteSleeping];
+        [power setIdleSleepAllowed:YES];
+    } else {
+        [power setIdleSleepAllowed:NO];
+        [IPCShellRecovery noteAwake];
     }
 }
 
 - (void)standbyDidWake:(NSNotification *)note {
     (void)note;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(applyIdleSleepIfAllowed)
+                                               object:nil];
     id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
     if (power) [power setIdleSleepAllowed:NO];
     [IPCShellRecovery noteAwake];
@@ -211,12 +240,15 @@
     (void)note;
     id<IPCPowerDisplayDriver> power = [self powerDisplayDriver];
     if (!_standby || !power) return;
-    if ([_standby isScreenOn] || ![self canIdleSleepNow]) {
+    if ([_standby isScreenOn]) {
+        [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                                 selector:@selector(applyIdleSleepIfAllowed)
+                                                   object:nil];
         [power setIdleSleepAllowed:NO];
         [IPCShellRecovery noteAwake];
     } else {
-        [power setIdleSleepAllowed:YES];
-        [IPCShellRecovery noteSleeping];
+        // Playback stopped while blanked: sleep once the route has settled.
+        [self scheduleIdleSleepCheck];
     }
 }
 

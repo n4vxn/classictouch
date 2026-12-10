@@ -55,6 +55,7 @@ typedef enum {
     NSArray *_previewArtItems;
     BOOL _touchStartedOnRow;
     BOOL _touchPressActive;
+    BOOL _suspended;
 }
 
 @property (nonatomic, retain) IPCMenuScreen *screen;
@@ -77,6 +78,8 @@ typedef enum {
 @property (nonatomic, assign) BOOL darkTheme;
 @property (nonatomic, assign) BOOL coverFlowBig;
 @property (nonatomic, assign) BOOL splitScreen;
+// YES while the panel is blanked: stops the album-art pan cycle and marquee.
+@property (nonatomic, assign) BOOL suspended;
 
 - (void)setCoverFlowItems:(NSArray *)items index:(NSInteger)index;
 - (void)stepCoverFlowBy:(NSInteger)steps fast:(BOOL)fast;
