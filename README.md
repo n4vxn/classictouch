@@ -107,16 +107,6 @@ touch /var/mobile/Library/ClassicTouch/debug
 
 and relaunch the UI. Remove the file to turn logging off. The shell supervisor writes `/var/mobile/Library/ClassicTouch/supervisor.log`.
 
-## License
-
-ClassicTouch is released under the [MIT License](LICENSE).
-
-**Disclaimer:** ClassicTouch is an independent project and is not affiliated
-with, endorsed by, or sponsored by Apple Inc. iPod, iPod touch, iPhone, iTunes
-and related marks are trademarks of Apple Inc. This project does not include
-Apple firmware, code or artwork. Jailbreaking and modifying a device is done at
-your own risk; the software is provided "as is", without warranty.
-
 ## Contributing
 
 Both packages share the same UI/media/input code, and the shell package copies
