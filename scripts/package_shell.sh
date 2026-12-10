@@ -163,7 +163,8 @@ else
 fi
 
 chmod 755 /Applications/ClassicTouchReturn.app/ClassicTouchReturn 2>/dev/null || true
-rm -f "$D/shell-crashes" "$D/shell-exits" "$D/shell-healthy" "$D/shell-heartbeat"
+rm -f "$D/shell-crashes" "$D/shell-exits" "$D/shell-healthy" "$D/shell-heartbeat" \
+      "$D/sleeping"
 # Preserve a deliberate Exit-to-Stock/disable flag; only an active shell has
 # no reason to keep it.
 if [ "$WAS_ACTIVE" = 1 ]; then
