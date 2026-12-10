@@ -110,14 +110,8 @@ Package files are removed. Settings in
 `/var/mobile/Library/Preferences/com.n4vxn.classictouch.plist` are user data and
 are kept on `dpkg -r`; use `dpkg --purge com.n4vxn.classictouch` to clear them.
 If the installer had renamed the overlay to `.off` (because ClassicTouch Shell
-was installed), the `.off` files can be left in place. Remove them only after ClassicTouch Shell is
-also uninstalled, otherwise MobileSubstrate could inject the overlay into the
-shell:
-
-```sh
-rm -f /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off
-rm -f /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off
-```
+was installed), `postrm` removes those orphaned `.off` files along with the
+package, so nothing can later be injected into the shell.
 
 ## Troubleshooting
 
@@ -127,7 +121,7 @@ rm -f /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off
 | App/overlay crashes or safe mode | Confirm the iOS version and architecture; check `/tmp/classictouch.log` with debug logging enabled; remove the package to return to stock SpringBoard. |
 | Overlay is disabled after install | ClassicTouch Shell is installed. The overlay cannot run alongside it; use the shell UI or remove the shell package. |
 | “Return to Shell” row is missing | The shell marker `/Library/ClassicTouch/shell` is not present; install the shell package to use it. |
-| Settings lost | The preference plist was removed with the package. Reinstall and reconfigure. |
+| Settings lost | Only `dpkg --purge` or manually deleting `com.n4vxn.classictouch.plist` clears settings; `dpkg -r` keeps them. |
 
 Enable verbose app logging with:
 

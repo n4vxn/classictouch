@@ -106,6 +106,13 @@ lipo -create "${DYLIB_SLICES[@]}" -output "$BUILD/ClassicTouchSB.dylib"
 rm -f "${APP_SLICES[@]}" "${DYLIB_SLICES[@]}"
 
 cp "$SRC/App/Info.plist" "$APP/Info.plist"
+# Keep the bundle version in step with the package VERSION so users and logs
+# can identify the installed build; dpkg uses the control version.
+BUNDLE_VERSION="$(cat VERSION 2>/dev/null || echo 0)"
+if command -v plutil >/dev/null 2>&1; then
+  plutil -replace CFBundleShortVersionString -string "$BUNDLE_VERSION" "$APP/Info.plist" >/dev/null
+  plutil -replace CFBundleVersion -string "$BUNDLE_VERSION" "$APP/Info.plist" >/dev/null
+fi
 if [ -f Resources/Themes/Silver.ipctheme/app_icon.png ]; then
   sips -z 57 57 Resources/Themes/Silver.ipctheme/app_icon.png --out "$APP/Icon.png" >/dev/null
 fi
@@ -137,6 +144,10 @@ mkdir -p "$RETURN_APP"
 lipo -create "${RETURN_SLICES[@]}" -output "$RETURN_APP/ClassicTouchReturn"
 rm -f "${RETURN_SLICES[@]}"
 cp "$SRC_RETURN/Info.plist" "$RETURN_APP/Info.plist"
+if command -v plutil >/dev/null 2>&1; then
+  plutil -replace CFBundleShortVersionString -string "$BUNDLE_VERSION" "$RETURN_APP/Info.plist" >/dev/null
+  plutil -replace CFBundleVersion -string "$BUNDLE_VERSION" "$RETURN_APP/Info.plist" >/dev/null
+fi
 if [ -f Resources/Themes/Silver.ipctheme/app_icon.png ]; then
   sips -z 57 57 Resources/Themes/Silver.ipctheme/app_icon.png --out "$RETURN_APP/Icon.png" >/dev/null
 fi

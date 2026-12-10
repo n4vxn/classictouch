@@ -171,7 +171,7 @@ Over SSH:
 The shell is designed to fail back to stock:
 
 - The shell reports healthy within 75 seconds of the job starting.
-- If it never reports, or its heartbeat goes stale (45 seconds), the supervisor
+- If it never reports, or its heartbeat goes stale (60 seconds), the supervisor
   writes the disable flag, restores the stock SpringBoard job and relaunches
   stock.
 - A crash loop is capped; after too many unexpected exits it also fails back.

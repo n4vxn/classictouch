@@ -135,6 +135,10 @@ cat > work/deb/postrm <<'EOF'
 if [ "$1" = "purge" ]; then
   rm -f /var/mobile/Library/Preferences/com.n4vxn.classictouch.plist
 fi
+# dpkg removes the live overlay paths; the .off names are not in the file list
+# (the installer renames them while the shell is active), so clean them here.
+rm -f /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.plist.off \
+      /Library/MobileSubstrate/DynamicLibraries/ClassicTouchSB.dylib.off
 rm -f /Library/ClassicTouch/com.n4vxn.classictouch.prefs-preserved
 exit 0
 EOF

@@ -92,6 +92,15 @@ echo "  ok  live prefs not package-owned"
 echo "  ok  shell postinst preserves active mode"
 echo "  ok  overlay state follows the active shell mode"
 
+echo "== bundle version =="
+app_short=$(plutil -p "$TMP/app/Applications/ClassicTouch.app/Info.plist" 2>/dev/null | sed -n 's/.*CFBundleShortVersionString" => "\([^"]*\)".*/\1/p' | sed -n '1p')
+shell_short=$(plutil -p "$TMP/shell/Applications/ClassicTouchShell.app/Info.plist" 2>/dev/null | sed -n 's/.*CFBundleShortVersionString" => "\([^"]*\)".*/\1/p' | sed -n '1p')
+ret_short=$(plutil -p "$TMP/shell/Applications/ClassicTouchReturn.app/Info.plist" 2>/dev/null | sed -n 's/.*CFBundleShortVersionString" => "\([^"]*\)".*/\1/p' | sed -n '1p')
+[ "$app_short" = "$VERSION" ] || fail "app CFBundleShortVersionString $app_short != VERSION $VERSION"
+[ "$shell_short" = "$VERSION" ] || fail "shell CFBundleShortVersionString $shell_short != VERSION $VERSION"
+[ "$ret_short" = "$VERSION" ] || fail "Return app CFBundleShortVersionString $ret_short != VERSION $VERSION"
+echo "  $VERSION (app, shell, return)"
+
 echo "== build id =="
 app_build_id=$(cat "$TMP/app/Applications/ClassicTouch.app/CTBuildID" 2>/dev/null || true)
 shell_build_id=$(cat "$TMP/shell/Applications/ClassicTouchShell.app/CTBuildID" 2>/dev/null || true)
