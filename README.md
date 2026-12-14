@@ -53,6 +53,8 @@ Do not run the overlay and ClassicTouch Shell at the same time. The installers d
 
 The app package is built for any jailbroken 32-bit rootful iPod on iOS 3.1–6.1.6 with MobileSubstrate, but only 1G 3.1.3 is tested. The shell package is much narrower: it only activates on 1G 3.1.3 until another backend is ported. See the **[full device matrix and status definitions](docs/DEVICE-SUPPORT.md)**.
 
+**4-inch displays:** the only 4-inch iPod is the touch 5G (320×568 pt, iOS 6). The app/overlay installs there but is experimental and letterboxes the 320×288 Classic canvas instead of using the full height; the shell has no iOS 6 backend yet.
+
 ## Installation
 
 Download the `.deb` you want from the **[Releases](https://github.com/n4vxn/classictouch/releases)** page, or build it from source. Each package has a full guide with requirements, recovery and troubleshooting:
@@ -72,6 +74,10 @@ Install `com.n4vxn.classictouch.shell_<version>_iphoneos-arm.deb` with **iFile**
 
 Use **Settings → Exit to Stock iOS** to go back to stock, and **ClassicTouch Return** (or **Settings → Return to Shell** in the full app) to come back. See the [full guide](docs/INSTALL-SHELL.md).
 
+### Upgrading
+
+Install the new `.deb` over the old one. Both packages keep existing settings, and ClassicTouch Shell preserves its current mode: an active shell restarts into the new build automatically, while a device deliberately left on stock stays on stock (with its stock apps intact). No manual re-enable is needed for a normal upgrade.
+
 ### Shell commands
 
 ```sh
@@ -81,6 +87,8 @@ Use **Settings → Exit to Stock iOS** to go back to stock, and **ClassicTouch R
 /usr/libexec/classictouch-shell-switch shell  # switch back to ClassicTouch Shell
 /usr/libexec/classictouch-shell-switch status # show the current mode
 ```
+
+`classictouch-shell-disable` only disables the shell; it leaves the lean app set in place. Use `classictouch-shell-switch stock` to restore all stock apps. If a restored icon is missing from the home screen, run `uicache` and let SpringBoard respring.
 
 ## Build from source
 
